@@ -15,6 +15,20 @@ EVALUATIONS_REL = Path("docs") / "evaluations.toml"
 # layers rather than a top-level codec with published support surfaces.
 REGISTRY_ONLY_FORMATS = frozenset({"cadir", "acis", "parasolid"})
 
+# The read cell of a dialect that no decoder of cadmpeg reads.
+READ_NONE = "none"
+
+
+def write_only_formats(support: dict) -> frozenset[str]:
+    """Formats whose every support row reads ``none``: no decoder reads them,
+    so they publish no read level."""
+    reads: dict[str, set[object]] = {}
+    for row in support.get("support", []):
+        if not isinstance(row, dict) or not isinstance(row.get("dialect"), str):
+            continue
+        reads.setdefault(row["dialect"].partition(":")[0], set()).add(row.get("read"))
+    return frozenset(fmt for fmt, values in reads.items() if values == {READ_NONE})
+
 
 class RegistryDataError(ValueError):
     """The registry documents cannot form one identity/support table."""

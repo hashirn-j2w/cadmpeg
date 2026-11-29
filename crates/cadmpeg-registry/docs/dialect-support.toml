@@ -10,8 +10,12 @@
 #                          `crates/cadmpeg-registry/docs/dialects.toml`. Every identity row has
 #                          exactly one support row; every support row names
 #                          an identity row.
-#                read      `L0`..`L9`, `detected`, `refused`, or
-#                          `unclassified-recovered`.
+#                read      `L0`..`L9`, `detected`, `refused`,
+#                          `unclassified-recovered`, or `none`. `none`
+#                          states that no decoder reads the dialect. A
+#                          format reads `none` on every row or on none; a
+#                          format that reads `none` has no `[format.<id>]`
+#                          block.
 #                write     `verified`, `emitted`, `preserved`, or `none`.
 #                refusal   required when `read = "refused"`: either
 #                          `alternate-encoding-no-grammar` or
@@ -1334,3 +1338,34 @@ read = "refused"
 write = "none"
 refusal = "alternate-encoding-no-grammar"
 reason = "`onshape:unknown` selects an unsupported bundle schema."
+
+# --------------------------------------------------------------------------
+# gltf, obj, stl
+# --------------------------------------------------------------------------
+# No decoder reads these formats: each row reads `none`, and the formats
+# publish no read level.
+
+[[support]]
+dialect = "gltf:glb-2.0"
+read = "none"
+write = "emitted"
+
+[[support]]
+dialect = "gltf:json-2.0"
+read = "none"
+write = "emitted"
+
+[[support]]
+dialect = "obj:text"
+read = "none"
+write = "emitted"
+
+[[support]]
+dialect = "stl:binary"
+read = "none"
+write = "emitted"
+
+[[support]]
+dialect = "stl:ascii"
+read = "none"
+write = "emitted"

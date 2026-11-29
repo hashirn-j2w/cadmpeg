@@ -45,6 +45,8 @@ pub(crate) struct ConversionArgs {
     /// The form of features whose states the target needs and the document
     /// lacks.
     pub(crate) missing_states: cadmpeg_ir::codec::write::MissingStateForm,
+    /// The scene options of a scene writer.
+    pub(crate) scene: cadmpeg_ir::codec::write::SceneOptions,
     /// Decode at full depth whatever depth the output format needs.
     pub(crate) full_decode: bool,
     /// CAD output destination and its overwrite policy.
@@ -470,6 +472,7 @@ pub(crate) fn convert(
         let policy = ConversionPolicy {
             strictness: conversion.strictness,
             missing_states: conversion.missing_states,
+            scene: conversion.scene,
             destination: conversion.destination.clone(),
         };
         let selection = TargetSelection::resolve(to, policy.destination.path())?;

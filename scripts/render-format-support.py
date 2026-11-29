@@ -37,6 +37,7 @@ from dialect_support_data import (
     RegistryDataError,
     joined_rows,
     load_identity_support,
+    write_only_formats,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -89,7 +90,8 @@ class Format:
 
 
 def load_formats(root: Path) -> dict[str, Format]:
-    """Join the registries into per-format row sets."""
+    """Join the registries into per-format row sets. A write-only format
+    publishes no read level and has no set."""
     try:
         identity, capability = load_identity_support(root)
         declared, joined = joined_rows(identity, capability)
@@ -111,7 +113,10 @@ def load_formats(root: Path) -> dict[str, Format]:
         )
 
     result = {}
+    write_only = write_only_formats(capability)
     for fmt, rows in grouped.items():
+        if fmt in write_only:
+            continue
         block = format_levels.get(fmt)
         level = block.get("level") if isinstance(block, dict) else None
         result[fmt] = Format(

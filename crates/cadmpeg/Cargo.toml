@@ -39,6 +39,9 @@ default = [
   "alibre",
   "usd",
   "onshape",
+  "gltf",
+  "obj",
+  "stl",
 ]
 #
 # Each id forwards to the same feature of `cadmpeg-registry`, which owns the
@@ -62,6 +65,9 @@ edrawings = ["cadmpeg-registry/edrawings"]
 alibre = ["cadmpeg-registry/alibre"]
 onshape = ["cadmpeg-registry/onshape"]
 usd = ["cadmpeg-registry/usd"]
+gltf = ["cadmpeg-registry/gltf"]
+obj = ["cadmpeg-registry/obj"]
+stl = ["cadmpeg-registry/stl"]
 
 [dependencies]
 cadmpeg-core.workspace = true

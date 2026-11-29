@@ -40,6 +40,7 @@ cadmpeg convert bracket.f3d -o bracket.ap242.step --to step:ap242-e3
 cadmpeg convert bracket.f3d -o bracket.step --reject-lossy=export
 cadmpeg convert bracket.f3d -o bracket.igs --to 5.3
 cadmpeg convert bracket.f3d -o bracket.3dm --to rhino:archive-80
+cadmpeg convert bracket.CATPart -o bracket.glb --mesh-chord 0.05
 ```
 
 ### `--to FORMAT[:DIALECT]`
@@ -337,6 +338,11 @@ Output formats are:
 - `step` for ISO 10303-21 Part 21; `iges` for IGES fixed ASCII; `usd` for
   OpenUSD USDA text layers.
 - `fcstd`, `f3d`, `rhino`, and `sldprt` for the native writers' supported subsets.
+- `gltf` (alias `glb`) for glTF 2.0: `.glb` writes a GLB container and
+  `.gltf` a JSON document with an embedded buffer. `obj` for Wavefront OBJ.
+  `stl` for binary STL, or ASCII STL with `--to stl:ascii`. These mesh formats
+  are written only. `--mesh-chord MM` and `--mesh-angle RAD` set the
+  tessellation limits of the faces they mesh.
 
 `cadmpeg formats` lists what this build reads and writes. `cadmpeg dialects
 [FORMAT]` lists the dialects of each format: the id, how well cadmpeg reads it,

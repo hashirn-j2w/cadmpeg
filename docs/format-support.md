@@ -747,6 +747,29 @@ Part 28 XML, Part 26 binary/HDF5, and AP242 BO-Model sidecars are outside the de
 - **Fidelity policy: Explicit and atomic.** Planning returns the representable subset and every unsupported semantic fact. `--reject-lossy=export` rejects a lossy plan before writing any byte. Retained opaque records and opaque presentation targets produce losses. AP-specific tessellation and PMI compatibility is checked against the selected target.
 - **Round trip: Complete for generated outputs.** Source-less, edited, schema-targeted, topology, geometry, product, tessellation, presentation, and PMI outputs re-decode to typed IR. No independent application acceptance gate runs on generated outputs, so the format does not pass L9. The optional [`verify-step-occt.py`](../scripts/verify-step-occt.py) and [`verify-step-gmsh.py`](../scripts/verify-step-gmsh.py) scripts are environment-driven validators for provided Part 21 files; they are not an in-tree generated all-target acceptance matrix.
 
+## Mesh exports: glTF 2.0, Wavefront OBJ, and STL
+
+**Model:** triangle meshes for display, placed by a node tree (glTF) or in world coordinates (OBJ, STL)
+
+These formats are written only. No decoder reads them, so they have no ladder level and no read cells.
+
+| Dialect         | Read | Write   |
+| --------------- | ---- | ------- |
+| `gltf:glb-2.0`  | none | emitted |
+| `gltf:json-2.0` | none | emitted |
+| `obj:text`      | none | emitted |
+| `stl:binary`    | none | emitted |
+| `stl:ascii`     | none | emitted |
+
+### Write and round trip
+
+- **Native write: Partial.** `cadmpeg-codec-mesh` writes one scene for each format. `cadmpeg-tessellate` meshes the faces of each body, with a chord and an angle limit. `--mesh-chord MM` and `--mesh-angle RAD` set them (`SceneOptions::chord`, `SceneOptions::angle`). With no value, the chord of a body is 0.2 % of its box diagonal, and the angle is 0.3 rad. A body becomes one mesh, with one primitive for each colour. A face colour, the base colour of its bound appearance, the body colour, and the base colour of the body's appearance apply in that order. A mesh body of a definition becomes a mesh. A display mesh becomes a mesh only where its body or definition gives no triangles from other geometry, and a mesh of unresolved role becomes a root mesh in the coordinates it states (`<format>/export.mesh-role-unresolved`). An annotation mesh is not written (`<format>/export.display-mesh-not-written`). A face that the tessellator refuses is not written (`<format>/export.face-not-written`), and the other faces of its body are written.
+- **glTF:** `.glb` selects `gltf:glb-2.0`, the default, and `.gltf` selects `gltf:json-2.0`, which embeds the buffer as a base64 data URI. Each occurrence becomes a node with a column-major `matrix` in millimetres. A definition that several occurrences place has one mesh, which each node names. A root node scales millimetres to metres and turns +Z up to +Y up; vertices keep model coordinates. Positions and normals are `FLOAT` `VEC3` accessors, with `min` and `max` on positions, and indices are `UNSIGNED_INT`. Each colour becomes a metallic-roughness material with `baseColorFactor`, `metallicFactor` 0, and `roughnessFactor` 1, and `BLEND` where alpha is less than 1. Appearance properties and textures are not written (`gltf/export.appearance-reduced`). Coordinates are binary32 (`gltf/export.vertex-precision`).
+- **OBJ:** each mesh placement becomes an `o` object of `v`, `vn`, and `f v//vn` statements in world coordinates, in millimetres and the model's up axis, or in the unit and up axis that the scene options select. Colours are not written (`obj/export.color-not-written`).
+- **STL:** each triangle of each placement becomes a facet in world coordinates, with the unit normal of its winding. `stl:binary` is the default. Its 80-byte header does not start with `solid`, and its values are binary32 (`stl/export.vertex-precision`). `--to stl:ascii` writes ASCII facets. Colours are not written (`stl/export.color-not-written`).
+- **Losses:** exact surfaces, curves, and topology are not written (`<format>/export.brep-tessellated`). Hidden and suppressed occurrences, bodies, and meshes, per-instance overrides, placement cycles, and definitions in documents that were not read are not written and are reported (`<format>/export.hidden-not-written`, `export.override-not-applied`, `export.placement-cycle`, `export.external-not-written`).
+- **Round trip: None.** No decoder reads these formats.
+
 ## Maintaining these profiles
 
 Per-format specifications in [`formats/`](formats/) define byte semantics. Adjacent `*-open-items.md` files contain unresolved fields and structures. Every **Partial** domain names its remaining work here or in the linked open-items document.

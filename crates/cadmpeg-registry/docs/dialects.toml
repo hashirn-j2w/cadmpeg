@@ -1739,3 +1739,58 @@ unknown_kind = "refused-residual"
 title = "Onshape bundle with another schema"
 discriminants = { schema = "other" }
 witness = "code:crates/cadmpeg-codec-onshape/src/dialect.rs"
+
+# --------------------------------------------------------------------------
+# Mesh exchange formats: glTF, Wavefront OBJ, and STL
+# --------------------------------------------------------------------------
+# Each format is a published triangle-mesh exchange format. Its specification
+# enumerates its encodings, so each format is `complete = true`.
+#
+# glTF 2.0 (ISO/IEC 12113:2022) holds one asset in a JSON document or in a
+# GLB container. The discriminant of a JSON document is `asset.version`; the
+# discriminant of a GLB container is its 12-byte header, the magic `glTF`
+# and the container version 2, then a JSON chunk.
+[format.gltf]
+aliases = ["glb"]
+complete = true
+
+[[dialect]]
+id = "gltf:glb-2.0"
+title = "glTF 2.0 binary GLB container"
+discriminants = { magic = "glTF", version = "2", asset_version = "2.0" }
+witness = "spec:Khronos glTF 2.0 specification, GLB File Format Specification"
+
+[[dialect]]
+id = "gltf:json-2.0"
+title = "glTF 2.0 JSON document"
+discriminants = { container = "json", asset_version = "2.0" }
+witness = "spec:Khronos glTF 2.0 specification, JSON schema reference"
+
+# A Wavefront OBJ file is line-oriented text: `v`, `vn`, and `f` statements,
+# among others. It has one encoding.
+[format.obj]
+complete = true
+
+[[dialect]]
+id = "obj:text"
+title = "Wavefront OBJ text"
+discriminants = { encoding = "text" }
+witness = "spec:Wavefront Advanced Visualizer, Appendix B1, Object Files (.obj)"
+
+# An STL file is an ASCII file that starts with the keyword `solid`, or a
+# binary file: an 80-byte header, a little-endian u32 facet count, and
+# 50 bytes for each facet.
+[format.stl]
+complete = true
+
+[[dialect]]
+id = "stl:binary"
+title = "Binary STL"
+discriminants = { encoding = "binary", facet_bytes = "50" }
+witness = "spec:3D Systems StereoLithography Interface Specification, binary STL format"
+
+[[dialect]]
+id = "stl:ascii"
+title = "ASCII STL"
+discriminants = { encoding = "ascii", keyword = "solid" }
+witness = "spec:3D Systems StereoLithography Interface Specification, ASCII STL format"

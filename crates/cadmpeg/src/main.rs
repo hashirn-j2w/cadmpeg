@@ -242,6 +242,16 @@ enum Command {
         /// target ignores it.
         #[arg(long, value_enum, default_value_t = MissingStates::GeometryTrue)]
         missing_states: MissingStates,
+        /// The largest distance from a mesh triangle to the face it
+        /// approximates, in millimetres. The glTF, OBJ, and STL writers read
+        /// it; with no value, each body's chord is a share of its size.
+        #[arg(long, value_name = "MM", value_parser = parse_mesh_chord)]
+        mesh_chord: Option<cadmpeg_ir::scalar::PositiveLength>,
+        /// The largest turn of the face normal across one mesh triangle, in
+        /// radians. The glTF, OBJ, and STL writers read it; the default is
+        /// 0.3.
+        #[arg(long, value_name = "RAD", value_parser = parse_mesh_angle)]
+        mesh_angle: Option<cadmpeg_ir::scalar::PositiveAngle>,
         #[command(flatten)]
         input_args: InputArgs,
         #[command(flatten)]
@@ -442,6 +452,25 @@ fn parse_density(text: &str) -> Result<cadmpeg_measure::Density, String> {
         .ok_or_else(|| format!("{text} is not a finite positive density in kg/m³"))
 }
 
+/// Parse a mesh chord in millimetres.
+fn parse_mesh_chord(text: &str) -> Result<cadmpeg_ir::scalar::PositiveLength, String> {
+    let value: f64 = text
+        .parse()
+        .map_err(|_| format!("{text} is not a number"))?;
+    cadmpeg_ir::scalar::PositiveLength::new(value)
+        .ok_or_else(|| format!("{text} is not a finite positive length in millimetres"))
+}
+
+/// Parse a mesh angle in radians.
+fn parse_mesh_angle(text: &str) -> Result<cadmpeg_ir::scalar::PositiveAngle, String> {
+    let value: f64 = text
+        .parse()
+        .map_err(|_| format!("{text} is not a number"))?;
+    cadmpeg_ir::scalar::FiniteReal::new(value)
+        .and_then(cadmpeg_ir::scalar::PositiveAngle::from_assigned_real)
+        .ok_or_else(|| format!("{text} is not a finite positive angle in radians"))
+}
+
 /// Parse a relative comparison floor.
 fn parse_relative_floor(text: &str) -> Result<f64, String> {
     let value: f64 = text
@@ -578,6 +607,8 @@ fn main() -> ExitCode {
             reject_lossy,
             reject_lossy_floor,
             missing_states,
+            mesh_chord,
+            mesh_angle,
             input_args,
             decode,
         } => {
@@ -590,6 +621,11 @@ fn main() -> ExitCode {
                     no_salvage: decode.policy.no_salvage,
                 },
                 missing_states: missing_states.into(),
+                scene: cadmpeg_ir::codec::write::SceneOptions {
+                    chord: mesh_chord,
+                    angle: mesh_angle,
+                    ..cadmpeg_ir::codec::write::SceneOptions::DEFAULT
+                },
                 full_decode,
                 destination: destinations.destination,
                 report: destinations.report,

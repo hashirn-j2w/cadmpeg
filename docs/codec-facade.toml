@@ -110,6 +110,12 @@ names = ["UsdCodec"]
 fuzz = "required"
 
 [[crate]]
+id = "mesh"
+names = ["GltfCodec", "ObjCodec", "StlCodec"]
+fuzz = "absent"
+fuzz_reason = "write-only codecs have no decoder to fuzz"
+
+[[crate]]
 id = "ironcad"
 names = ["IronCadCodec"]
 fuzz = "required"

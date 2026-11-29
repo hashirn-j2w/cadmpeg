@@ -202,7 +202,9 @@ pub(crate) enum OutputPhysics {
         feature = "fcstd",
         feature = "f3d",
         feature = "sldprt",
-        feature = "rhino"
+        feature = "rhino",
+        feature = "gltf",
+        feature = "stl"
     ))]
     Binary,
 }
@@ -215,7 +217,9 @@ impl OutputPhysics {
                 feature = "fcstd",
                 feature = "f3d",
                 feature = "sldprt",
-                feature = "rhino"
+                feature = "rhino",
+                feature = "gltf",
+                feature = "stl"
             ))]
             Self::Binary => true,
         }
@@ -225,6 +229,8 @@ impl OutputPhysics {
 /// Facts that exist together only when a format is writable.
 #[derive(Debug)]
 pub(crate) struct OutputDescriptor {
+    /// Stable format identifier.
+    pub(crate) id: FormatId,
     pub(crate) extensions: &'static [&'static str],
     /// The dialect that an output extension names, for the extensions that
     /// name one.
@@ -379,6 +385,7 @@ macro_rules! writable {
     };
     ($name:ident, $output:ident, $id:expr, $input_exts:expr, $decoder:expr, $output_exts:expr, $physics:expr, $encoder:expr, $extension_dialects:expr) => {
         static $output: OutputDescriptor = OutputDescriptor {
+            id: $id,
             extensions: $output_exts,
             extension_dialects: $extension_dialects,
             physics: $physics,
@@ -537,7 +544,48 @@ writable!(
     || Box::new(cadmpeg_codec_usd::UsdCodec),
     &[("usdz", "usdz"), ("usdc", "usdc")]
 );
+#[cfg(any(feature = "gltf", feature = "obj", feature = "stl"))]
+macro_rules! writer {
+    ($output:ident, $id:expr, $output_exts:expr, $physics:expr, $encoder:expr, $extension_dialects:expr) => {
+        static $output: OutputDescriptor = OutputDescriptor {
+            id: $id,
+            extensions: $output_exts,
+            extension_dialects: $extension_dialects,
+            physics: $physics,
+            encoder: $encoder,
+        };
+    };
+}
+
+#[cfg(feature = "gltf")]
+writer!(
+    GLTF_OUTPUT,
+    FormatId::new("gltf"),
+    &["glb", "gltf"],
+    OutputPhysics::Binary,
+    || Box::new(cadmpeg_codec_mesh::GltfCodec),
+    &[("glb", "glb-2.0"), ("gltf", "json-2.0")]
+);
+#[cfg(feature = "obj")]
+writer!(
+    OBJ_OUTPUT,
+    FormatId::new("obj"),
+    &["obj"],
+    OutputPhysics::Text,
+    || Box::new(cadmpeg_codec_mesh::ObjCodec),
+    &[]
+);
+#[cfg(feature = "stl")]
+writer!(
+    STL_OUTPUT,
+    FormatId::new("stl"),
+    &["stl"],
+    OutputPhysics::Binary,
+    || Box::new(cadmpeg_codec_mesh::StlCodec),
+    &[]
+);
 static CADIR_OUTPUT: OutputDescriptor = OutputDescriptor {
+    id: FormatId::new("cadir"),
     extensions: &["cadir", "json"],
     extension_dialects: &[],
     physics: OutputPhysics::Text,
@@ -590,25 +638,35 @@ pub(crate) static FORMAT_DESCRIPTORS: &[&FormatDescriptor] = &[
 ];
 
 impl Format {
-    /// The compiled descriptor pair behind a writable format. Total: every
-    /// variant names its statics, so no lookup can miss.
-    pub(crate) fn descriptor(self) -> (&'static FormatDescriptor, &'static OutputDescriptor) {
+    /// The compiled descriptors behind a writable format: its input
+    /// descriptor, `None` for a format no decoder reads, and its output
+    /// descriptor. Total: every variant names its statics, so no lookup can
+    /// miss.
+    pub(crate) fn descriptor(
+        self,
+    ) -> (Option<&'static FormatDescriptor>, &'static OutputDescriptor) {
         match self {
-            Self::Cadir => (&CADIR, &CADIR_OUTPUT),
+            Self::Cadir => (Some(&CADIR), &CADIR_OUTPUT),
             #[cfg(feature = "step")]
-            Self::Step => (&STEP, &STEP_OUTPUT),
+            Self::Step => (Some(&STEP), &STEP_OUTPUT),
             #[cfg(feature = "fcstd")]
-            Self::Fcstd => (&FCSTD, &FCSTD_OUTPUT),
+            Self::Fcstd => (Some(&FCSTD), &FCSTD_OUTPUT),
             #[cfg(feature = "f3d")]
-            Self::F3d => (&F3D, &F3D_OUTPUT),
+            Self::F3d => (Some(&F3D), &F3D_OUTPUT),
             #[cfg(feature = "sldprt")]
-            Self::Sldprt => (&SLDPRT, &SLDPRT_OUTPUT),
+            Self::Sldprt => (Some(&SLDPRT), &SLDPRT_OUTPUT),
             #[cfg(feature = "rhino")]
-            Self::Rhino => (&RHINO, &RHINO_OUTPUT),
+            Self::Rhino => (Some(&RHINO), &RHINO_OUTPUT),
             #[cfg(feature = "iges")]
-            Self::Iges => (&IGES, &IGES_OUTPUT),
+            Self::Iges => (Some(&IGES), &IGES_OUTPUT),
             #[cfg(feature = "usd")]
-            Self::Usd => (&USD, &USD_OUTPUT),
+            Self::Usd => (Some(&USD), &USD_OUTPUT),
+            #[cfg(feature = "gltf")]
+            Self::Gltf => (None, &GLTF_OUTPUT),
+            #[cfg(feature = "obj")]
+            Self::Obj => (None, &OBJ_OUTPUT),
+            #[cfg(feature = "stl")]
+            Self::Stl => (None, &STL_OUTPUT),
         }
     }
 }
@@ -642,12 +700,16 @@ mod tests {
     #[test]
     fn compiled_descriptors_have_unique_ids_and_consistent_capabilities() {
         for format in Format::all() {
-            assert!(
-                FORMAT_DESCRIPTORS
-                    .iter()
-                    .any(|descriptor| std::ptr::eq(*descriptor, format.descriptor().0)),
-                "{format:?} is absent from FORMAT_DESCRIPTORS"
-            );
+            let (input, output) = format.descriptor();
+            if let Some(input) = input {
+                assert!(
+                    FORMAT_DESCRIPTORS
+                        .iter()
+                        .any(|descriptor| std::ptr::eq(*descriptor, input)),
+                    "{format:?} is absent from FORMAT_DESCRIPTORS"
+                );
+                assert_eq!(input.id(), output.id, "{format:?}");
+            }
         }
         let mut ids = BTreeSet::new();
         for descriptor in FORMAT_DESCRIPTORS {
