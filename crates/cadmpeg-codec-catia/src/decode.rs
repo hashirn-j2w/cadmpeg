@@ -3714,6 +3714,15 @@ fn finish_decode(
                 appearance_transfer.transferred_packets(),
             )));
     }
+    if crate::product::transfer(ctx, &mut ir, &scan.data, &native, &mut report.losses)?
+        && ir.geometry.bodies.is_empty()
+    {
+        let absent = [
+            CatiaLossCode::GeometryBrepNotTransferred.kind(),
+            CatiaLossCode::TopologyGraphNotBuilt.kind(),
+        ];
+        report.losses.retain(|loss| !absent.contains(&loss.code));
+    }
     if ctx.depth() >= cadmpeg_core::decode::DecodeDepth::Design {
         cadmpeg_ir::design::projection::project_layer(
             ctx,

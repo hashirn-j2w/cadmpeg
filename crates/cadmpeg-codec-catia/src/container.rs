@@ -1467,6 +1467,21 @@ fn logical_stream_length(file_len: usize, descriptor: &Descriptor, inner: usize)
     (length <= file_len).then_some(length)
 }
 
+/// The outer logical stream named `Data`, when the directory names one.
+pub(crate) fn outer_data_stream(data: &[u8]) -> Option<Vec<u8>> {
+    let outer = parse_outer_stream_directory(data)?;
+    let mut named = outer
+        .descriptors
+        .iter()
+        .filter(|descriptor| descriptor.name == "Data");
+    let descriptor = named.next()?;
+    if named.next().is_some() {
+        return None;
+    }
+    let stream = reconstruct_logical_stream(data, descriptor, outer.inner);
+    (!stream.is_empty()).then_some(stream)
+}
+
 /// Decode model-container declarations whose UUIDs select named outer streams.
 pub(crate) fn outer_container_declarations(
     data: &[u8],

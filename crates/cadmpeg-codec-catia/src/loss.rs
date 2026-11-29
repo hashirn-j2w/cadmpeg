@@ -226,6 +226,15 @@ pub(crate) enum CatiaLossCode {
     AttributesPmiCompositeLinkUntransferred,
     /// Visualization value blocks lack a proven typed face or body target.
     AttributesVisualizationUnbound,
+    /// Product instances place documents that the decode did not open.
+    AssemblyComponentsExternal,
+    /// A product instance stores a placement that is not twelve finite slots.
+    AssemblyPlacementUnread,
+    /// Placement slots are read as three axis vectors and an origin.
+    AssemblyPlacementAxisOrderAssumed,
+    /// A product graph states no single root product, or lists a component
+    /// that is not a product record.
+    AssemblyStructureUnresolved,
 }
 }
 
@@ -341,6 +350,10 @@ impl CatiaLossCode {
                 "attributes.pmi-composite-link-untransferred"
             }
             Self::AttributesVisualizationUnbound => "attributes.visualization-unbound",
+            Self::AssemblyComponentsExternal => "assembly.components-external",
+            Self::AssemblyPlacementUnread => "assembly.placement-unread",
+            Self::AssemblyPlacementAxisOrderAssumed => "assembly.placement-axis-order-assumed",
+            Self::AssemblyStructureUnresolved => "assembly.structure-unresolved",
         }
     }
 
@@ -348,7 +361,9 @@ impl CatiaLossCode {
     #[must_use]
     const fn severity(self) -> Severity {
         match self {
-            Self::GeometryCarrierSummary => Severity::Info,
+            Self::GeometryCarrierSummary
+            | Self::AssemblyComponentsExternal
+            | Self::AssemblyPlacementAxisOrderAssumed => Severity::Info,
             Self::GeometryUnresolvedCarriers
             | Self::GeometryBrepNotTransferred
             | Self::TopologyBoundaryGraphNotEmitted
@@ -452,6 +467,11 @@ impl CatiaLossCode {
             | Self::DesignRollbackUnread
             | Self::DesignSketchEntitiesUnread
             | Self::DesignSketchConstraintsUnstated => LossTaxonomy::FeatureHistoryRetained,
+            Self::AssemblyComponentsExternal => LossTaxonomy::AssemblyComponentsExternal,
+            Self::AssemblyPlacementUnread => LossTaxonomy::AssemblyPlacementsNotTransferred,
+            Self::AssemblyPlacementAxisOrderAssumed | Self::AssemblyStructureUnresolved => {
+                LossTaxonomy::DecodeDiagnostic
+            }
         }
     }
 
@@ -575,6 +595,10 @@ mod tests {
                 "attributes.pmi-field-key-unresolved",
                 "attributes.pmi-composite-link-untransferred",
                 "attributes.visualization-unbound",
+                "assembly.components-external",
+                "assembly.placement-unread",
+                "assembly.placement-axis-order-assumed",
+                "assembly.structure-unresolved",
             ]
         );
     }
