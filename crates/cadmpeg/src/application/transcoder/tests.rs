@@ -140,6 +140,7 @@ fn prepared(
         destination: ResolvedDestination::Stdout,
         write_strictness: flags.write(),
         missing_states: cadmpeg_ir::codec::write::MissingStateForm::GeometryTrue,
+        scene: cadmpeg_ir::codec::write::SceneOptions::DEFAULT,
         limits: cadmpeg_core::decode::ResourceLimits::desktop(),
     }
 }
@@ -671,6 +672,7 @@ fn prepare_cadir_for_step(ir: &CadIr, path: &Path, reject_errors: bool) -> Prepa
         &super::ConversionPolicy {
             strictness: self::reject_errors(reject_errors),
             missing_states: cadmpeg_ir::codec::write::MissingStateForm::GeometryTrue,
+            scene: cadmpeg_ir::codec::write::SceneOptions::DEFAULT,
             destination: DestinationPolicy::Stdout {
                 allow_binary: false,
             },
@@ -856,6 +858,7 @@ fn a_design_arena_error_refuses_a_freecad_round_trip_under_reject_errors() {
             destination: ResolvedDestination::Stdout,
             write_strictness: reject_errors(true).write(),
             missing_states: cadmpeg_ir::codec::write::MissingStateForm::GeometryTrue,
+            scene: cadmpeg_ir::codec::write::SceneOptions::DEFAULT,
             limits: cadmpeg_core::decode::ResourceLimits::desktop(),
         };
         if inject_error {

@@ -1561,3 +1561,95 @@ fn a_cadir_read_keeps_the_text_of_a_given_up_record_in_the_written_sidecar() {
     let again = write("convert", &converted, "again.cadir.json");
     assert_eq!(retained(&again), [text.as_bytes()]);
 }
+
+/// The STL facet count of `bytes`, checked against the file length.
+#[cfg(feature = "stl")]
+fn stl_facets(bytes: &[u8]) -> usize {
+    let count = usize::try_from(u32::from_le_bytes(bytes[80..84].try_into().unwrap())).unwrap();
+    assert_eq!(84 + 50 * count, bytes.len());
+    count
+}
+
+#[cfg(all(feature = "gltf", feature = "obj", feature = "stl"))]
+#[test]
+fn mesh_formats_are_inferred_from_the_output_extension() {
+    let dir = tempdir().unwrap();
+    let input = fixture(
+        dir.path(),
+        "cube.json",
+        &unit_cube().expect("unit cube fixture is admitted"),
+    );
+    let convert = |name: &str| {
+        let output = dir.path().join(name);
+        Command::cargo_bin("cadmpeg")
+            .unwrap()
+            .args([
+                "convert",
+                input.to_str().unwrap(),
+                "-o",
+                output.to_str().unwrap(),
+            ])
+            .assert()
+            .success();
+        std::fs::read(output).unwrap()
+    };
+    let glb = convert("cube.glb");
+    assert_eq!(&glb[0..4], b"glTF");
+    assert_eq!(u32::from_le_bytes(glb[4..8].try_into().unwrap()), 2);
+    let gltf: serde_json::Value = json::from_slice(&convert("cube.gltf")).unwrap();
+    assert_eq!(gltf["asset"]["version"], "2.0");
+    assert!(gltf["buffers"][0]["uri"]
+        .as_str()
+        .unwrap()
+        .starts_with("data:application/octet-stream;base64,"));
+    let obj = String::from_utf8(convert("cube.obj")).unwrap();
+    // Six faces of two triangles at least each.
+    assert!(obj.lines().filter(|line| line.starts_with("f ")).count() >= 12);
+    let stl = convert("cube.stl");
+    assert!(!stl.starts_with(b"solid"));
+    assert_eq!(
+        stl_facets(&stl),
+        obj.lines().filter(|line| line.starts_with("f ")).count()
+    );
+}
+
+#[cfg(feature = "stl")]
+#[test]
+fn mesh_chord_refines_the_mesh_and_refuses_a_non_positive_value() {
+    let dir = tempdir().unwrap();
+    let mut cylinder = cadmpeg_test_support::solids::solid_cylinder();
+    cadmpeg_ir::examples::add_document_root(&mut cylinder);
+    let input = fixture(dir.path(), "cylinder.json", &cylinder);
+    let facets = |chord: &str| {
+        let output = dir.path().join(format!("cylinder-{chord}.stl"));
+        Command::cargo_bin("cadmpeg")
+            .unwrap()
+            .args([
+                "convert",
+                input.to_str().unwrap(),
+                "-o",
+                output.to_str().unwrap(),
+                "--mesh-chord",
+                chord,
+                "--mesh-angle",
+                "1.5",
+            ])
+            .assert()
+            .success();
+        stl_facets(&std::fs::read(output).unwrap())
+    };
+    assert!(facets("0.01") > facets("1"));
+    Command::cargo_bin("cadmpeg")
+        .unwrap()
+        .args([
+            "convert",
+            input.to_str().unwrap(),
+            "-o",
+            dir.path().join("refused.stl").to_str().unwrap(),
+            "--mesh-chord",
+            "0",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("not a finite positive length"));
+}
