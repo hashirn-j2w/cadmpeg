@@ -530,6 +530,16 @@ pub(crate) const TYPED_OBJECT_STREAM_FACE_TERMINAL_CONTROL_03_COUNT: CoverageKey
     CoverageKey::new("typed_object_stream_face_terminal_control_03_count");
 pub(crate) const TYPED_OBJECT_STREAM_FACE_TERMINAL_CONTROL_05_COUNT: CoverageKey =
     CoverageKey::new("typed_object_stream_face_terminal_control_05_count");
+pub(crate) const CONSOLIDATED_TREE_FACE_COUNT: CoverageKey =
+    CoverageKey::new("consolidated_tree_face_count");
+pub(crate) const CONSOLIDATED_TREE_RESTATED_FACE_COUNT: CoverageKey =
+    CoverageKey::new("consolidated_tree_restated_face_count");
+pub(crate) const CONSOLIDATED_TREE_UNSUPPORTED_SURFACE_COUNT: CoverageKey =
+    CoverageKey::new("consolidated_tree_unsupported_surface_count");
+pub(crate) const CONSOLIDATED_TREE_UNSUPPORTED_PCURVE_COUNT: CoverageKey =
+    CoverageKey::new("consolidated_tree_unsupported_pcurve_count");
+pub(crate) const CONSOLIDATED_TREE_UNSUPPORTED_TOPOLOGY_COUNT: CoverageKey =
+    CoverageKey::new("consolidated_tree_unsupported_topology_count");
 pub(crate) const TYPED_MULTI_SURFACE_OBJECT_STREAM_FACE_COUNT: CoverageKey =
     CoverageKey::new("typed_multi_surface_object_stream_face_count");
 pub(crate) const TYPED_OBJECT_STREAM_LOOP_FRAMING_CONTROLS_05_05_COUNT: CoverageKey =
