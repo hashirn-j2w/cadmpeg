@@ -57,9 +57,18 @@ fn block(rows: &[Vec<[f64; 3]>]) -> Vec<u8> {
     for (above, current) in rows.iter().zip(&rows[1..]) {
         for column in 1..current.len() {
             for axis in 0..3 {
-                let predicted = bits_of(above[column][axis])
-                    .wrapping_add(bits_of(current[column - 1][axis]))
-                    .wrapping_sub(bits_of(above[column - 1][axis]));
+                let (up, left, diagonal) = (
+                    above[column][axis],
+                    current[column - 1][axis],
+                    above[column - 1][axis],
+                );
+                if (up + left - diagonal).abs() < DIRECT_PREDICTION_LIMIT {
+                    writer.push(current[column][axis].to_bits(), 64);
+                    continue;
+                }
+                let predicted = bits_of(up)
+                    .wrapping_add(bits_of(left))
+                    .wrapping_sub(bits_of(diagonal));
                 writer.residual(bits_of(current[column][axis]).wrapping_sub(predicted));
             }
         }
@@ -125,9 +134,11 @@ fn pole_rows(surface: &FreeformSurface) -> Vec<Vec<[f64; 3]>> {
         .collect()
 }
 
+/// Stored poles `(2,2,4)`, `(3,2,4)`, `(2,3,4)` and one stream word. Every
+/// coordinate of the fourth pole has a prediction of magnitude at least one.
 fn bilinear_block(stream_word: u64) -> Vec<u8> {
     let mut out = Vec::new();
-    for value in [[0.0f64, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]].as_flattened() {
+    for value in [[2.0f64, 2.0, 4.0], [3.0, 2.0, 4.0], [2.0, 3.0, 4.0]].as_flattened() {
         out.extend_from_slice(&value.to_le_bytes());
     }
     out.extend_from_slice(&stream_word.to_le_bytes());
@@ -144,11 +155,12 @@ fn zero_residuals_keep_the_parallelogram_corner() {
     );
     let surfaces = decode(&record);
     assert_eq!(surfaces.len(), 1);
+    // bits(3.0) + bits(2.0) - bits(2.0) is bits(3.0) for x and y.
     assert_eq!(
         pole_rows(&surfaces[0]),
         [
-            vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
-            vec![[0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]
+            vec![[2.0, 2.0, 4.0], [3.0, 2.0, 4.0]],
+            vec![[2.0, 3.0, 4.0], [3.0, 3.0, 4.0]]
         ]
     );
 }
@@ -158,14 +170,10 @@ fn residual_adds_to_the_predicted_bit_pattern() {
     // x and y residuals have length zero. The z residual has length two,
     // sign one, and one low bit: magnitude 0b11, subtracted from bits(4.0).
     let stream = (2u64 << 2 | 0b11) << (64 - 3 * LENGTH_BITS - 2);
-    let mut block = bilinear_block(stream);
-    for stored in 0..3 {
-        block[stored * 24 + 16..stored * 24 + 24].copy_from_slice(&4.0f64.to_le_bytes());
-    }
     let record = frame(
         0xa5,
         [(1, &[0.0, 1.0]), (1, &[0.0, 1.0])],
-        &block,
+        &bilinear_block(stream),
         &polynomial_tail([1.0, 1.0]),
     );
     let surfaces = decode(&record);
@@ -265,4 +273,27 @@ fn span_count_tail_admits_interior_knots() {
         surfaces[0].geometry.u_knots().to_vec(),
         [0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0, 2.0]
     );
+}
+
+#[test]
+fn small_prediction_reads_a_direct_pattern() {
+    // Stored poles (2,2,0), (3,2,0), (2,3,0): the z prediction is zero, so
+    // the z coordinate follows two zero-length residuals as 64 direct bits.
+    let direct = (-0.25f64).to_bits();
+    let mut block = Vec::new();
+    for value in [[2.0f64, 2.0, 0.0], [3.0, 2.0, 0.0], [2.0, 3.0, 0.0]].as_flattened() {
+        block.extend_from_slice(&value.to_le_bytes());
+    }
+    let skip = 2 * LENGTH_BITS;
+    block.extend_from_slice(&(direct >> skip).to_le_bytes());
+    block.extend_from_slice(&(direct << (64 - skip)).to_le_bytes());
+    let record = frame(
+        0xa5,
+        [(1, &[0.0, 1.0]), (1, &[0.0, 1.0])],
+        &block,
+        &polynomial_tail([1.0, 1.0]),
+    );
+    let surfaces = decode(&record);
+    assert_eq!(surfaces.len(), 1);
+    assert_eq!(pole_rows(&surfaces[0])[1][1], [3.0, 3.0, -0.25]);
 }
