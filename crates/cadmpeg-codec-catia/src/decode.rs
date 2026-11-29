@@ -3786,10 +3786,18 @@ fn finish_decode(
         (annotations, unknowns, untyped),
         given_up,
     )?;
-    decoded
-        .source_fidelity
-        .file_digests
-        .extend(component_files.unwrap_or_default());
+    if let Some(product) = component_files {
+        if product.geometry_merged {
+            decoded.body.transfer = cadmpeg_ir::report::decode::DecodeTransfer::at(
+                decoded.body.transfer.depth(),
+                true,
+            );
+        }
+        decoded
+            .source_fidelity
+            .file_digests
+            .extend(product.component_files);
+    }
     Ok(decoded)
 }
 

@@ -238,6 +238,8 @@ pub(crate) enum CatiaLossCode {
     AssemblyPlacementAxisOrderAssumed,
     /// Several sibling files hold the container of one placed document.
     AssemblyDocumentPathAssumed,
+    /// Component part files give geometry and model records only.
+    AssemblyComponentRecordsOmitted,
     /// A product graph states no single root product, or lists a component
     /// that is not a product record.
     AssemblyStructureUnresolved,
@@ -362,6 +364,7 @@ impl CatiaLossCode {
             Self::AssemblyPlacementUnread => "assembly.placement-unread",
             Self::AssemblyPlacementAxisOrderAssumed => "assembly.placement-axis-order-assumed",
             Self::AssemblyDocumentPathAssumed => "assembly.document-path-assumed",
+            Self::AssemblyComponentRecordsOmitted => "assembly.component-records-omitted",
             Self::AssemblyStructureUnresolved => "assembly.structure-unresolved",
         }
     }
@@ -479,6 +482,7 @@ impl CatiaLossCode {
             | Self::DesignSketchEntitiesUnread
             | Self::DesignSketchConstraintsUnstated => LossTaxonomy::FeatureHistoryRetained,
             Self::AssemblyComponentsExternal => LossTaxonomy::AssemblyComponentsExternal,
+            Self::AssemblyComponentRecordsOmitted => LossTaxonomy::FeatureHistoryRetained,
             Self::AssemblyPlacementUnread => LossTaxonomy::AssemblyPlacementsNotTransferred,
             Self::AssemblyPlacementAxisOrderAssumed
             | Self::AssemblyDocumentPathAssumed
@@ -612,6 +616,7 @@ mod tests {
                 "assembly.placement-unread",
                 "assembly.placement-axis-order-assumed",
                 "assembly.document-path-assumed",
+                "assembly.component-records-omitted",
                 "assembly.structure-unresolved",
             ]
         );

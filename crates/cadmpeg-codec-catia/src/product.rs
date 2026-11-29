@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use cadmpeg_core::decode::{CompanionLoad, DecodeContext, View};
 use cadmpeg_core::CodecError;
-use cadmpeg_ir::document::{CadIr, SourceMeta};
+use cadmpeg_ir::document::{CadIr, EntityRewrite, Model, SourceMeta, Topology};
 use cadmpeg_ir::hash::digest::Sha256Digest;
 use cadmpeg_ir::ids::{IdentityKey, IdentityNamespace, OccurrenceId, ProductDefinitionId};
 use cadmpeg_ir::products::{
@@ -60,6 +60,9 @@ const MAX_SIBLING_DIRECTORY: u32 = 4 << 20;
 const MAX_DOCUMENT_DEPTH: usize = 32;
 const DOCUMENT_EXTENSIONS: [&str; 2] = ["CATPart", "CATProduct"];
 const PRODUCT_EXTENSION: &str = "CATProduct";
+const PART_EXTENSION: &str = "CATPart";
+/// The identity a document decode gives its own root definition.
+const ROOT_DEFINITION: &str = "catia:model:product-definition#root";
 
 /// Sixteen-byte identifier of a container declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -537,10 +540,57 @@ struct OpenedDocument {
     structure: ProductStructure,
 }
 
+/// A part document decoded from a sibling file, before its records take the
+/// scope of the component file that places it.
+#[derive(Clone)]
+struct DecodedPart {
+    digest: Sha256Digest,
+    source: SourceMeta,
+    geometry: Topology,
+    model: Model,
+    losses: usize,
+}
+
+/// Rewrites the identities of a part document read as the component file
+/// `key`: its root definition becomes the `File` definition `file`, and
+/// every other record takes the scope qualifier `<key>@`.
+struct ComponentScope<'c, 'a, 'k> {
+    ctx: &'c DecodeContext<'a>,
+    key: &'k str,
+    file: &'k str,
+}
+
+impl EntityRewrite for ComponentScope<'_, '_, '_> {
+    type Error = CodecError;
+
+    fn rewrite<T: cadmpeg_ir::schema::rewrite::typed::RewriteIdentities>(
+        &mut self,
+        entity: T,
+    ) -> Result<T, Self::Error> {
+        cadmpeg_ir::schema::rewrite::identities(self.ctx, entity, |id: &str| {
+            if id == ROOT_DEFINITION {
+                return Ok(self.file.to_owned());
+            }
+            Ok(match id.strip_prefix("catia:") {
+                Some(rest) if !rest.split(':').next().is_some_and(|scope| scope.contains('@')) => {
+                    format!("catia:{}@{rest}", self.key)
+                }
+                _ => id.to_owned(),
+            })
+        })
+    }
+}
+
 struct Transfer<'c, 'a, 'r> {
     ctx: &'c DecodeContext<'a>,
     siblings: Siblings,
     refusal: &'r mut crate::nurbs::LaneRefusals,
+    geometry: Topology,
+    model: Model,
+    /// The part documents decoded so far, by sibling name.
+    parts: BTreeMap<String, Option<DecodedPart>>,
+    merged_parts: usize,
+    merged_part_losses: usize,
     definitions: Vec<ProductDefinition>,
     occurrences: Vec<Occurrence>,
     digests: Vec<(ProductDefinitionId, Sha256Digest)>,
@@ -588,6 +638,88 @@ impl Transfer<'_, '_, '_> {
         }))
     }
 
+    /// Decodes the sibling part document `name`, once for the transfer.
+    fn part(&mut self, name: &str) -> Result<Option<DecodedPart>, CodecError> {
+        if let Some(part) = self.parts.get(name) {
+            return Ok(part.clone());
+        }
+        let part = match self.ctx.open_companion(None, name)? {
+            CompanionLoad::Loaded { view, .. } => {
+                let digest = Sha256Digest::digest(view.window());
+                match crate::decode::decode(self.ctx, view) {
+                    Ok(mut decoded) => {
+                        // The native records are not merged, so a binding
+                        // that only names one has no referent.
+                        decoded
+                            .ir
+                            .model
+                            .appearance_bindings
+                            .retain(|binding| binding.native_ref.is_none());
+                        decoded.ir.source.map(|source| DecodedPart {
+                            digest,
+                            source,
+                            geometry: decoded.ir.geometry,
+                            model: decoded.ir.model,
+                            losses: decoded.body.losses.len(),
+                        })
+                    }
+                    Err(error @ CodecError::ResourceLimit(_)) => return Err(error),
+                    Err(_) => None,
+                }
+            }
+            CompanionLoad::Unavailable(_) => None,
+        };
+        self.parts.insert(name.to_owned(), part.clone());
+        Ok(part)
+    }
+
+    /// States the sibling part document `name` as the component file `id`
+    /// with the key `key`: its geometry and model records, rescoped, and its
+    /// root definition as the `File` definition.
+    fn merge_part(
+        &mut self,
+        part: DecodedPart,
+        id: &ProductDefinitionId,
+        key: &str,
+        document: ExternalDocument,
+    ) -> Result<(), CodecError> {
+        let mut scope = ComponentScope {
+            ctx: self.ctx,
+            key,
+            file: id.as_str(),
+        };
+        self.geometry
+            .extend_rewritten(part.geometry, &mut scope)
+            .map_err(CodecError::from)?;
+        self.model
+            .extend_rewritten(part.model, &mut scope)
+            .map_err(CodecError::from)?;
+        let storage = Storage::File {
+            document,
+            source: Some(part.source),
+        };
+        match self
+            .model
+            .product_definitions
+            .iter_mut()
+            .find(|definition| definition.id == *id)
+        {
+            Some(definition) => {
+                definition.storage = storage;
+                definition.kind = Some(ProductDefinitionKind::Part);
+            }
+            None => {
+                let mut definition = ProductDefinition::new(id.clone(), storage);
+                definition.kind = Some(ProductDefinitionKind::Part);
+                self.model.product_definitions.push(definition);
+            }
+        }
+        self.digests.push((id.clone(), part.digest));
+        self.merged_parts += 1;
+        self.merged_part_losses += part.losses;
+        Ok(())
+    }
+
     /// The definition that `link` places from the file `scope`: a component
     /// file where a sibling product document holds the container, and else
     /// a document that is not opened.
@@ -622,6 +754,23 @@ impl Transfer<'_, '_, '_> {
             Some(name) => self.open(name)?,
             None => None,
         };
+        let part = match path.as_deref().filter(|name| {
+            opened.is_none()
+                && name
+                    .rsplit_once('.')
+                    .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case(PART_EXTENSION))
+        }) {
+            Some(name) => self.part(name)?,
+            None => None,
+        };
+        if let Some(part) = part {
+            self.component_files += 1;
+            let key = format!("file-{}", self.component_files);
+            let id = scope.definition(format_args!("{key}"))?;
+            self.merge_part(part, &id, &key, document)?;
+            self.documents.insert(memo, id.clone());
+            return Ok(id);
+        }
         self.ctx
             .charge_entities(1, "admit CATIA placed document definition")?;
         let id = match opened {
@@ -727,6 +876,14 @@ impl Transfer<'_, '_, '_> {
 /// The component files a product transfer read, by `File` definition.
 pub(crate) type ComponentDigests = Vec<(ProductDefinitionId, Sha256Digest)>;
 
+/// What a product transfer stated beyond the model records.
+#[derive(Debug, PartialEq)]
+pub(crate) struct ProductTransfer {
+    pub(crate) component_files: ComponentDigests,
+    /// Whether a component part file gave the document a body.
+    pub(crate) geometry_merged: bool,
+}
+
 /// States the product structure of the document in `ir`: the root
 /// definition with its part number, one occurrence for each instance, and
 /// one definition for each placed document or component. A sibling product
@@ -740,7 +897,7 @@ pub(crate) fn transfer(
     native: &CatiaNative,
     refusal: &mut crate::nurbs::LaneRefusals,
     losses: &mut Vec<LossNote>,
-) -> Result<Option<ComponentDigests>, CodecError> {
+) -> Result<Option<ProductTransfer>, CodecError> {
     let (structures, unresolved_roots) = read(file, native);
     let unread_components = structures
         .iter()
@@ -764,6 +921,11 @@ pub(crate) fn transfer(
         ctx,
         siblings: Siblings::index(ctx)?,
         refusal,
+        geometry: Topology::default(),
+        model: Model::default(),
+        parts: BTreeMap::new(),
+        merged_parts: 0,
+        merged_part_losses: 0,
         definitions: Vec::new(),
         occurrences: Vec::new(),
         digests: Vec::new(),
@@ -789,7 +951,23 @@ pub(crate) fn transfer(
     root.occurrences.extend(owned);
     ir.model.product_definitions.extend(state.definitions);
     ir.model.occurrences.extend(state.occurrences);
+    let geometry_merged = !state.geometry.bodies.is_empty();
+    let mut unchanged = Unchanged;
+    ir.geometry
+        .extend_rewritten(state.geometry, &mut unchanged)
+        .map_err(CodecError::from)?;
+    ir.model
+        .extend_rewritten(state.model, &mut unchanged)
+        .map_err(CodecError::from)?;
     losses.extend(state.notes);
+    if state.merged_parts != 0 {
+        losses.push(CatiaLossCode::AssemblyComponentRecordsOmitted.note(format!(
+            "{} placed part document(s) are read as component files with their geometry and \
+             model records; their design records, native records, and source annotations are \
+             not merged, and their decodes state {} loss note(s)",
+            state.merged_parts, state.merged_part_losses
+        )));
+    }
     if state.unopened_occurrences != 0 {
         let located = state
             .unopened
@@ -824,7 +1002,24 @@ pub(crate) fn transfer(
             state.assumed_axis_orders
         )));
     }
-    Ok(Some(state.digests))
+    Ok(Some(ProductTransfer {
+        component_files: state.digests,
+        geometry_merged,
+    }))
+}
+
+/// Moves records between documents of one scope.
+struct Unchanged;
+
+impl EntityRewrite for Unchanged {
+    type Error = CodecError;
+
+    fn rewrite<T: cadmpeg_ir::schema::rewrite::typed::RewriteIdentities>(
+        &mut self,
+        entity: T,
+    ) -> Result<T, Self::Error> {
+        Ok(entity)
+    }
 }
 
 #[cfg(test)]
