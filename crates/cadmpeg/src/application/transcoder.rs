@@ -8,7 +8,7 @@ use anyhow::{anyhow, Result as AnyResult};
 use cadmpeg_core::decode::{DecodeDepth, ResourceLimits};
 use cadmpeg_ir::codec::write::{
     target::TargetRequest, EncodeError, EncodeInput, Encoder, ExportPlan, MissingStateForm,
-    OutputNames, Outputs,
+    OutputNames, Outputs, SceneOptions,
 };
 use cadmpeg_ir::codec::DecodeOptions;
 use cadmpeg_ir::report::{
@@ -381,6 +381,8 @@ pub(crate) struct ConversionPolicy {
     /// The form of features whose states the target needs and the document
     /// lacks.
     pub(crate) missing_states: MissingStateForm,
+    /// The scene options of a scene writer.
+    pub(crate) scene: SceneOptions,
     /// Output destination rules.
     pub(crate) destination: DestinationPolicy,
 }
@@ -415,6 +417,7 @@ pub(crate) struct PreparedConversion {
     destination: ResolvedDestination,
     write_strictness: Strictness,
     missing_states: MissingStateForm,
+    scene: SceneOptions,
     /// The session ceilings, which the write takes as the decode does.
     limits: ResourceLimits,
 }
@@ -476,6 +479,7 @@ pub(crate) fn prepare(
         destination,
         write_strictness: policy.strictness.write(),
         missing_states: policy.missing_states,
+        scene: policy.scene,
         limits: source.options.policy.limits,
     })
 }
@@ -502,6 +506,7 @@ impl PreparedConversion {
             .with_target(self.selection.request())
             .with_limits(self.limits)
             .with_missing_states(self.missing_states)
+            .with_scene(self.scene)
             .with_strictness(&self.write_strictness);
         if let Some(report) = self.validation.report() {
             input = input.with_validation(report);

@@ -34,6 +34,16 @@ pub enum Format {
     /// `OpenUSD` `.usda` text layer, or a `.usdz` package.
     #[cfg(feature = "usd")]
     Usd,
+    /// glTF 2.0: a `.glb` container or a `.gltf` document. Also spelled
+    /// `glb`. Written only.
+    #[cfg(feature = "gltf")]
+    Gltf,
+    /// Wavefront `.obj`. Written only.
+    #[cfg(feature = "obj")]
+    Obj,
+    /// `.stl`, binary or ASCII. Written only.
+    #[cfg(feature = "stl")]
+    Stl,
 }
 
 impl Format {
@@ -61,6 +71,12 @@ impl Format {
             Self::Iges,
             #[cfg(feature = "usd")]
             Self::Usd,
+            #[cfg(feature = "gltf")]
+            Self::Gltf,
+            #[cfg(feature = "obj")]
+            Self::Obj,
+            #[cfg(feature = "stl")]
+            Self::Stl,
         ]
         .into_iter()
     }
@@ -115,7 +131,7 @@ impl Format {
     /// The stable format id, which is also its canonical `--to` spelling.
     #[must_use]
     pub fn name(self) -> FormatId {
-        self.descriptor().0.id()
+        self.descriptor().1.id
     }
 
     /// Whether this format's encoder emits a binary container.
@@ -160,6 +176,10 @@ mod tests {
             "edrawings",
             "alibre",
             "usd",
+            "gltf",
+            "glb",
+            "obj",
+            "stl",
         ] {
             assert!(
                 Format::is_known_name(name).expect("embedded registry loads"),

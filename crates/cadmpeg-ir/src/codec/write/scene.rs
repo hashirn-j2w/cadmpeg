@@ -19,16 +19,27 @@ pub struct SceneOptions {
     /// Whether each material gets a `MaterialX` shader beside its
     /// interchange shader.
     pub materialx: bool,
+    /// The largest distance, in millimetres, between a display triangle that
+    /// the encoder tessellates and the surface. `None` selects the encoder's
+    /// default for each body.
+    pub chord: Option<crate::scalar::PositiveLength>,
+    /// The largest angle, in radians, between the surface normals at two
+    /// vertices of a display triangle that the encoder tessellates. `None`
+    /// selects the encoder's default.
+    pub angle: Option<crate::scalar::PositiveAngle>,
 }
 
 impl SceneOptions {
     /// The default of each setting: the source up axis, the format's units,
-    /// exact B-reps, and `MaterialX` shaders.
+    /// exact B-reps, `MaterialX` shaders, and the encoder's tessellation
+    /// limits.
     pub const DEFAULT: Self = Self {
         up_axis: None,
         meters_per_unit: None,
         exact_brep: true,
         materialx: true,
+        chord: None,
+        angle: None,
     };
 }
 
