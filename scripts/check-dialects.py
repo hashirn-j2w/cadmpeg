@@ -59,6 +59,9 @@ GENERATED_ID_OWNERS = {
     "fcstd": GeneratedIdOwner(
         Path("crates/cadmpeg-codec-freecad/src/dialect/registry_ids.rs"), "pub(crate)"
     ),
+    "gltf": GeneratedIdOwner(
+        Path("crates/cadmpeg-codec-mesh/src/gltf/registry_ids.rs"), "pub(crate)"
+    ),
     "iges": GeneratedIdOwner(
         Path("crates/cadmpeg-codec-iges/src/dialect/registry_ids.rs"), "pub(crate)"
     ),
@@ -67,6 +70,9 @@ GENERATED_ID_OWNERS = {
     ),
     "nx": GeneratedIdOwner(
         Path("crates/cadmpeg-codec-nx/src/dialect/registry_ids.rs"), "pub(crate)"
+    ),
+    "obj": GeneratedIdOwner(
+        Path("crates/cadmpeg-codec-mesh/src/obj/registry_ids.rs"), "pub(crate)"
     ),
     "parasolid": GeneratedIdOwner(
         Path("crates/cadmpeg-parasolid/src/registry_ids.rs"), "pub(crate)", "pub"
@@ -99,6 +105,9 @@ GENERATED_ID_OWNERS = {
     ),
     "step": GeneratedIdOwner(
         Path("crates/cadmpeg-codec-step/src/dialect/registry_ids.rs"), "pub(crate)"
+    ),
+    "stl": GeneratedIdOwner(
+        Path("crates/cadmpeg-codec-mesh/src/stl/registry_ids.rs"), "pub(crate)"
     ),
     "usd": GeneratedIdOwner(
         Path("crates/cadmpeg-codec-usd/src/dialect/registry_ids.rs"), "pub(crate)"

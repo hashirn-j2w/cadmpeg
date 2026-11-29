@@ -60,6 +60,7 @@ jobs:
             cadmpeg-codec-solidedge
             cadmpeg-codec-step
             cadmpeg-codec-usd
+            cadmpeg-codec-mesh
             cadmpeg-registry
             cadmpeg-measure
             cadmpeg
