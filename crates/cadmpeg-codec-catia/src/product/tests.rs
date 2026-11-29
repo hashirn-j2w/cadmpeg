@@ -22,6 +22,7 @@ fn state(
     let mut refusal = crate::nurbs::LaneRefusals::new();
     with_service_context(|ctx| transfer(ctx, ir, file, native, &mut refusal, losses))
         .expect("transfer the product structure")
+        .map(|product| product.component_files)
 }
 
 const IDENTITY_SLOTS: [f64; 12] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
@@ -263,9 +264,11 @@ fn sibling_documents_resolve_by_product_container_identifier() {
         &WHEEL_DOCUMENT,
         &stream_linking(&identity, &AXLE_DOCUMENT, &HUB_DOCUMENT),
     );
+    let cylinder = crate::test_support::test_container::zero_entity_cylinder_catpart();
+    let bolt_part = document_after(256, &BOLT_DOCUMENT, &cylinder[16..]);
     let folder = Folder(vec![
         ("axle.CATPart", document_after(1024, &AXLE_DOCUMENT, &[])),
-        ("bolt-a.CATPart", document_of(&BOLT_DOCUMENT, &[])),
+        ("bolt-a.CATPart", bolt_part.clone()),
         ("bolt-b.CATPart", document_of(&BOLT_DOCUMENT, &[])),
         ("notes.txt", b"not a document".to_vec()),
         ("wheel.CATProduct", wheel.clone()),
@@ -285,7 +288,8 @@ fn sibling_documents_resolve_by_product_container_identifier() {
     let ctx = ctx.with_companions(&folder);
     let digests = transfer(&ctx, &mut ir, &file, &native, &mut refusal, &mut losses)
         .expect("transfer the product structure")
-        .expect("the document states instances");
+        .expect("the document states instances")
+        .component_files;
 
     let definition = |id: &str| {
         ir.model
@@ -315,13 +319,10 @@ fn sibling_documents_resolve_by_product_container_identifier() {
         Some("wheel.CATProduct")
     );
     assert_eq!(wheel_file.kind, Some(ProductDefinitionKind::Assembly));
-    assert_eq!(
-        digests,
-        [(
-            wheel_file.id.clone(),
-            cadmpeg_ir::hash::digest::Sha256Digest::digest(&wheel)
-        )]
-    );
+    assert!(digests.contains(&(
+        wheel_file.id.clone(),
+        cadmpeg_ir::hash::digest::Sha256Digest::digest(&wheel)
+    )));
     assert_eq!(
         wheel_file
             .occurrences
@@ -334,10 +335,16 @@ fn sibling_documents_resolve_by_product_container_identifier() {
         ]
     );
     let nested_wheel = occurrence(wheel_file.occurrences[0].as_str());
-    let Storage::External(axle) = &definition(nested_wheel.prototype.as_str()).storage else {
-        panic!("a part document is not opened");
+    let axle_file = definition(nested_wheel.prototype.as_str());
+    let Storage::File {
+        document: axle,
+        source: Some(_),
+    } = &axle_file.storage
+    else {
+        panic!("a located part document is a component file");
     };
-    assert!(nested_wheel.prototype.as_str().starts_with("catia:file-1@model:"));
+    assert!(axle_file.id.as_str().starts_with("catia:file-1@model:"));
+    assert_eq!(axle_file.kind, Some(ProductDefinitionKind::Part));
     assert_eq!(
         axle.path.as_ref().map(NonBlankString::as_str),
         Some("axle.CATPart")
@@ -352,16 +359,34 @@ fn sibling_documents_resolve_by_product_container_identifier() {
                 && occurrence.id.as_str().starts_with("catia:model:")
         })
         .expect("the root file's bolt instance");
-    let Storage::External(bolt_document) = &definition(bolt.prototype.as_str()).storage else {
-        panic!("a part document is not opened");
+    let bolt_file = definition(bolt.prototype.as_str());
+    let Storage::File {
+        document: bolt_document,
+        ..
+    } = &bolt_file.storage
+    else {
+        panic!("a located part document is a component file");
     };
     assert_eq!(
         bolt_document.path.as_ref().map(NonBlankString::as_str),
         Some("bolt-a.CATPart")
     );
+    let key = bolt_file.id.as_str().rsplit_once('#').expect("definition key").1;
+    let scope = format!("catia:{key}@");
+    assert!(!ir.geometry.surfaces.is_empty());
+    assert!(ir
+        .geometry
+        .surfaces
+        .iter()
+        .all(|surface| surface.id.as_str().starts_with(&scope)));
+    assert!(digests.iter().any(|(id, digest)| *id == bolt_file.id
+        && *digest == cadmpeg_ir::hash::digest::Sha256Digest::digest(&bolt_part)));
     assert!(losses
         .iter()
         .any(|loss| loss.code == CatiaLossCode::AssemblyDocumentPathAssumed.kind()));
+    assert!(losses
+        .iter()
+        .any(|loss| loss.code == CatiaLossCode::AssemblyComponentRecordsOmitted.kind()));
     let hub = definition(&format!(
         "catia:file-1@model:product-definition#document-{}-2",
         ContainerId(HUB_DOCUMENT)
