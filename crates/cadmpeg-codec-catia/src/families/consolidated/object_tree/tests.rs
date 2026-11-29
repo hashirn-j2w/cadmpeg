@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-use super::{loop_edge_reversal, push_ref};
+use super::{bounded_plane, loop_edge_reversal, push_ref};
 
 #[test]
 fn restated_references_use_the_shortest_positional_token() {
@@ -114,4 +114,28 @@ fn restated_loops_traverse_each_shared_edge_in_opposite_senses() {
             assert_ne!(first, second, "edge {edge} runs one way in both loops");
         }
     }
+}
+
+#[test]
+fn a_bounded_plane_keeps_its_limits_and_restores_the_omitted_y_components() {
+    let (cos, sin) = (0.6_f64, 0.8_f64);
+    let fields = [1.0, 2.0, 3.0, cos, -sin, -sin, -cos, -4.0, 5.0, -2.0, 3.0];
+    let mut payload = vec![0xa4, 0x20];
+    for field in fields {
+        payload.extend_from_slice(&field.to_le_bytes());
+    }
+    let restated = bounded_plane(&payload).expect("an orthonormal bounded plane");
+    let values = restated[1..]
+        .chunks_exact(8)
+        .map(|bytes| f64::from_le_bytes(bytes.try_into().expect("eight bytes")))
+        .collect::<Vec<_>>();
+    assert_eq!(restated[0], 0x80);
+    assert_eq!(
+        values,
+        [1.0, 2.0, 3.0, cos, 0.0, -sin, -sin, 0.0, -cos, 1.0, 1.0, -4.0, 5.0, -2.0, 3.0]
+    );
+
+    let mut skewed = payload.clone();
+    skewed[2 + 8 * 5..2 + 8 * 6].copy_from_slice(&sin.to_le_bytes());
+    assert!(bounded_plane(&skewed).is_none());
 }

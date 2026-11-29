@@ -403,9 +403,14 @@ pub(super) fn try_decode_freeform_surfaces(
                 &consolidated_records,
                 refusal,
             ));
-            let budget = cadmpeg_core::decode::WorkBudget::new(
-                crate::families::b5::graph::MAX_OBJECT_STREAM_SELECTION_WORK,
-            );
+            let budget = cadmpeg_core::decode::WorkBudget::new(admitted!(tree
+                .records
+                .len()
+                .checked_mul(MAX_RESTATED_GRAPH_WORK_PER_RECORD)
+                .map(|work| work.max(crate::families::b5::graph::MAX_OBJECT_STREAM_SELECTION_WORK))
+                .ok_or_else(|| cadmpeg_core::CodecError::malformed(
+                    "CATIA restated graph work budget overflow"
+                ))));
             consolidated_tree_counts = (tree.source_faces != 0).then(|| tree.counts());
             let restated = admitted!(crate::families::b5::graph::parse_from_restated_records(
                 ctx,
@@ -2642,9 +2647,11 @@ fn transfer_b5_model(
     Ok(neutral_model_is_admissible(ctx, &mut ir, unknowns)?.then_some((ir, annotations)))
 }
 
-/// Most restated faces that are transferred one at a time.
-// resource-cap: MAX_RESTATED_FACE_PROBES = 4
-const MAX_RESTATED_FACE_PROBES: usize = 4_096;
+/// Restated-graph resolution work per restated record. The budget covers
+/// every withholding pass, so it scales with the record count above the
+/// fixed object-stream floor.
+// resource-cap: MAX_RESTATED_GRAPH_WORK_PER_RECORD = 4
+const MAX_RESTATED_GRAPH_WORK_PER_RECORD: usize = 512;
 
 /// Transfer the closed faces of a restated graph that transfer one at a time.
 ///
@@ -2666,7 +2673,6 @@ fn transfer_restated_face_subset(
         .faces
         .iter()
         .filter(|face| closed.contains(&face.object_id))
-        .take(MAX_RESTATED_FACE_PROBES)
     {
         let single = graph.face_subset(&HashSet::from([face.object_id]));
         let mut probe_refusal = crate::nurbs::LaneRefusals::new();

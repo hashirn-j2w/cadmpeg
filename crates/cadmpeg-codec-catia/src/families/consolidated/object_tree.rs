@@ -254,6 +254,26 @@ impl<'a> Restatement<'a> {
         self.references(origin, payload, at, count)
     }
 
+    /// Read the reference lane of a class-`62` loop: `80+n` in the B family
+    /// and `08 <n:u8>` in the A family, then `n` references.
+    fn loop_references(&self, index: usize, at: &mut usize) -> Option<Vec<usize>> {
+        let (family, class) = self.class(index)?;
+        (class == 0x62).then_some(())?;
+        let payload = self.payload(index)?;
+        let count = match family {
+            ConsolidatedFamily::B => {
+                usize::from(payload.get(*at)?.checked_sub(0x80).filter(|n| *n < 0x40)?)
+            }
+            ConsolidatedFamily::A => {
+                (payload.get(*at)? == &0x08).then_some(())?;
+                *at += 1;
+                usize::from(*payload.get(*at)?)
+            }
+        };
+        *at += 1;
+        self.references(index, payload, at, count)
+    }
+
     /// Record a restated record, or the failure of its production.
     fn settle(
         &mut self,
@@ -357,10 +377,9 @@ impl<'a> Restatement<'a> {
         face_reversed: bool,
         closure: &mut Vec<usize>,
     ) -> Option<Vec<u8>> {
-        (self.class(index)? == (ConsolidatedFamily::B, 0x62)).then_some(())?;
         let payload = self.payload(index)?;
         let mut at = 0;
-        let references = self.counted(index, payload, &mut at)?;
+        let references = self.loop_references(index, &mut at)?;
         let (&loop_surface, members) = references.split_last()?;
         (loop_surface == surface && !members.is_empty() && members.len() % 2 == 0).then_some(())?;
         let edge_count = members.len() / 2;
@@ -384,7 +403,7 @@ impl<'a> Restatement<'a> {
             }
         }
         let mut out = Vec::new();
-        push_count(&mut out, references.len())?;
+        push_ref(&mut out, u32::try_from(references.len()).ok()?)?;
         for &reference in members.into_iter().flatten() {
             push_ref(&mut out, object_id(reference)?)?;
         }
@@ -621,14 +640,8 @@ impl<'a> Restatement<'a> {
         let mut supports = HashMap::new();
         let mut conflicting = HashSet::new();
         for index in 0..self.records.len() {
-            if self.class(index) != Some((ConsolidatedFamily::B, 0x62)) {
-                continue;
-            }
-            let Some(payload) = self.payload(index) else {
-                continue;
-            };
             let mut at = 0;
-            let Some(references) = self.counted(index, payload, &mut at) else {
+            let Some(references) = self.loop_references(index, &mut at) else {
                 continue;
             };
             let Some((&surface, members)) = references.split_last() else {
@@ -648,7 +661,7 @@ impl<'a> Restatement<'a> {
     fn curve(&mut self, index: usize, closure: &mut Vec<usize>) -> Option<()> {
         match self.class(index)? {
             (_, 0x24 | 0x25) => self.wrapper(index, closure),
-            (ConsolidatedFamily::B, 0x18 | 0x19 | 0x21) | (_, 0x20) => {
+            (ConsolidatedFamily::B, 0x18 | 0x19) | (_, 0x20 | 0x21) => {
                 if let Some(restated) = self.visited(index) {
                     return restated.then_some(());
                 }
@@ -732,7 +745,7 @@ impl<'a> Restatement<'a> {
             return restated.then_some(());
         }
         let record = match self.class(index)? {
-            (ConsolidatedFamily::B, 0x21) => self.bezier_pcurve(index, surface),
+            (_, 0x21) => self.bezier_pcurve(index, surface),
             (ConsolidatedFamily::B, 0x18) => self.line_pcurve(index, surface),
             (ConsolidatedFamily::B, 0x19) => self.circle_pcurve(index, surface),
             (_, 0x20) => self.jet_pcurve(index, surface),
@@ -885,12 +898,16 @@ impl<'a> Restatement<'a> {
             let record = self.records.get(index)?;
             let payload = self.payload(index)?;
             match (record.family(), record.class()) {
-                (ConsolidatedFamily::A, 0x34) => {
+                (_, 0x34) => {
                     let surface = self.nurbs_by_offset.get(&record.byte_offset())?.clone();
                     self.nurbs_surfaces.insert(object_id(index)?, surface);
                     Some((A8, 0x34, payload.to_vec()))
                 }
-                (ConsolidatedFamily::B, 0x27) => Some((B5, 0x27, packed_plane(payload)?)),
+                (ConsolidatedFamily::B, 0x27) => Some((
+                    B5,
+                    0x27,
+                    packed_plane(payload).or_else(|| bounded_plane(payload))?,
+                )),
                 (ConsolidatedFamily::B, 0x28) => Some((B5, 0x28, packed_cylinder(payload)?)),
                 (ConsolidatedFamily::B, class @ 0x29..=0x2b) => {
                     let mut out = vec![0x80];
@@ -903,6 +920,40 @@ impl<'a> Restatement<'a> {
         self.settle(index, closure, record)
     }
 }
+
+/// Restate a bounded plane `a4 20 <origin:3> <u_x> <u_z> <v_x> <v_z> <u0>
+/// <u1> <v0> <v1>` as the `b5 03 27` payload. Control `20` omits the Y
+/// component of both chart directions. The directions are orthonormal and
+/// both intervals increase.
+fn bounded_plane(payload: &[u8]) -> Option<Vec<u8>> {
+    let mut view = cadmpeg_core::decode::View::over_retained(payload);
+    (view.take(2)? == [0xa4, 0x20]).then_some(())?;
+    let mut fields = [0.0; 11];
+    for field in &mut fields {
+        *field = view.f64_le().filter(|value| value.is_finite())?;
+    }
+    view.is_empty().then_some(())?;
+    let [x, y, z, u_x, u_z, v_x, v_z, u0, u1, v0, v1] = fields;
+    let unit = |a: f64, b: f64| (a.hypot(b) - 1.0).abs() <= PLANE_FRAME_TOLERANCE;
+    (unit(u_x, u_z)
+        && unit(v_x, v_z)
+        && u_x.mul_add(v_x, u_z * v_z).abs() <= PLANE_FRAME_TOLERANCE
+        && u0 < u1
+        && v0 < v1)
+        .then_some(())?;
+    let mut out = vec![0x80];
+    push_f64s(
+        &mut out,
+        &[
+            x, y, z, u_x, 0.0, u_z, v_x, 0.0, v_z, 1.0, 1.0, u0, u1, v0, v1,
+        ],
+    );
+    Some(out)
+}
+
+/// Deviation from unit length and orthogonality that a stored plane frame
+/// admits.
+const PLANE_FRAME_TOLERANCE: f64 = 1.0e-9;
 
 /// Half-width of the parameter interval that the consolidated format stores
 /// for an unbounded chart direction.
