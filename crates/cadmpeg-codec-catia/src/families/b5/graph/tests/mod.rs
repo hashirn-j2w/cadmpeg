@@ -70,6 +70,41 @@ fn terminal_directrix_accepts_matching_wide_finite_spans() {
     assert_eq!(directrix.parameter_range().endpoints(), active.endpoints());
 }
 
+#[test]
+fn a_multi_span_class_21_pcurve_maps_its_knots_onto_the_suffix_span() {
+    use crate::test_support::test_b5::{finite_lane, finite_vector, positive};
+    let pcurve = super::restated_spline_pcurve(
+        7,
+        3,
+        3,
+        (finite_lane(&[2.0, 3.0, 6.0]), vec![4, 1, 4]),
+        (0..5)
+            .map(|pole| finite_vector([f64::from(pole), 0.0]))
+            .collect(),
+        positive(8.0),
+    )
+    .expect("a clamped multi-span pcurve");
+    let knots = pcurve
+        .distinct_knots
+        .iter()
+        .map(|knot| knot.get())
+        .collect::<Vec<_>>();
+    assert_eq!(knots, [0.0, 2.0, 8.0]);
+    assert_eq!(pcurve.parameterization, B5PcurveParameterization::Native);
+    assert_eq!(
+        pcurve
+            .parameter_range
+            .map(|range| range.map(cadmpeg_ir::scalar::FiniteReal::get)),
+        Some([0.0, 8.0])
+    );
+    assert_eq!(
+        pcurve
+            .class_21_suffix_scalar
+            .map(cadmpeg_ir::scalar::PositiveReal::get),
+        Some(8.0)
+    );
+}
+
 mod analytic;
 mod cone;
 mod fillet;

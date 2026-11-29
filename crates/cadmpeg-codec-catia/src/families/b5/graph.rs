@@ -1820,19 +1820,34 @@ pub(in crate::families) fn restated_jet_pcurve(
 }
 
 /// Builds the pcurve of a multi-span consolidated class-`21` record. The
-/// occurrence interval is `[0, span]` and starts at the first knot.
+/// occurrence interval is `[0, span]`; the knots map affinely from their
+/// first and last values onto it.
 pub(in crate::families) fn restated_spline_pcurve(
     object_id: u32,
     surface: u32,
     degree: u32,
-    (distinct_knots, multiplicities): (Vec<FiniteReal>, Vec<u32>),
+    (knots, multiplicities): (Vec<FiniteReal>, Vec<u32>),
     control_points: Vec<FiniteVector<2>>,
     span: PositiveReal,
 ) -> Option<B5Pcurve> {
-    (distinct_knots.len() == multiplicities.len()
-        && distinct_knots.windows(2).all(|pair| pair[0] < pair[1]))
-    .then_some(())?;
-    let native_origin = *distinct_knots.first()?;
+    (knots.len() == multiplicities.len()).then_some(())?;
+    let first = knots.first()?.get();
+    let last = knots.last()?.get();
+    let scale = span.get() / (last - first);
+    let count = knots.len();
+    let distinct_knots = knots
+        .iter()
+        .enumerate()
+        .map(|(index, knot)| match index {
+            0 => FiniteReal::new(0.0),
+            _ if index == count - 1 => FiniteReal::new(span.get()),
+            _ => FiniteReal::new((knot.get() - first) * scale),
+        })
+        .collect::<Option<Vec<_>>>()?;
+    distinct_knots
+        .windows(2)
+        .all(|pair| pair[0] < pair[1])
+        .then_some(())?;
     Some(B5Pcurve {
         object_id,
         surface,
@@ -1841,8 +1856,8 @@ pub(in crate::families) fn restated_spline_pcurve(
         multiplicities,
         control_points,
         weights: None,
-        parameter_range: None,
-        parameterization: B5PcurveParameterization::Translated { native_origin },
+        parameter_range: Some([FiniteReal::new(0.0)?, FiniteReal::new(span.get())?]),
+        parameterization: B5PcurveParameterization::Native,
         class_21_suffix_scalar: Some(span),
         lifted_endpoints: None,
     })

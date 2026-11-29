@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use super::{
-    bounded_plane, class_21_spline, loop_edge_reversal, masked_plane, push_ref, wrapper_payload,
-    UNBOUNDED_LIMIT,
+    bounded_plane, class_21_spline, loop_edge_reversal, masked_plane, push_ref,
+    referenced_line_chart, wrapper_payload, UNBOUNDED_LIMIT,
 };
 
 #[test]
@@ -326,4 +326,26 @@ fn a_class_23_wrapper_restates_its_two_pcurves_as_a_class_25_wrapper() {
         wrapper_payload(0x24, &[0x05], &tail, Some([0.0, 1.0])).map(|(class, _)| class),
         Some(0x24)
     );
+}
+
+#[test]
+fn a_referenced_line_reads_each_b5_mode_as_one_chart() {
+    for (mode, fields, chart) in [
+        (
+            0x01,
+            vec![1.0, 2.0, 0.6, 0.8, -1.0, 3.0],
+            [1.0, 2.0, 0.6, 0.8, -1.0, 3.0],
+        ),
+        (0x05, vec![4.0, -1.0, 3.0], [4.0, 0.0, 0.0, 1.0, -1.0, 3.0]),
+        (0x09, vec![4.0, -1.0, 3.0], [0.0, 4.0, 1.0, 0.0, -1.0, 3.0]),
+    ] {
+        let mut payload = vec![mode];
+        payload.extend(f64s(&fields));
+        assert_eq!(referenced_line_chart(&payload), Some(chart));
+        payload.extend(f64s(&[0.0]));
+        assert_eq!(referenced_line_chart(&payload), None);
+    }
+    let mut still = vec![0x01];
+    still.extend(f64s(&[1.0, 2.0, 0.0, 0.0, -1.0, 3.0]));
+    assert_eq!(referenced_line_chart(&still), None);
 }
