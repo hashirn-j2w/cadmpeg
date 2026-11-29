@@ -697,6 +697,26 @@ fn build_plan(
                 exact_support_curves.insert(edge);
             }
         }
+        // Only a two-surface intersection states the fit tolerance of a cache.
+        for (&edge, supports) in &edge_support_plan {
+            if !matches!(supports[..], [(first, _, _), (second, _, _)] if first != second)
+                || edge_curve_plan.contains_key(&edge)
+                || !exact_support_edges.contains(&edge)
+                || !exact_support_curves.contains(&edge)
+            {
+                continue;
+            }
+            let Some(points) = graph.vertices.edge_points(edge) else {
+                continue;
+            };
+            match edges::support_curve_cache(ctx, supports, &surface_plan, &pcurve_plan, points) {
+                Ok(Some(plan)) => {
+                    edge_curve_plan.insert(edge, plan);
+                }
+                Ok(None) => {}
+                Err(error) => return Some(Err(error)),
+            }
+        }
 
         let mut used_vertices = HashSet::new();
         for edge in &edge_ids {

@@ -170,21 +170,32 @@ impl B5Graph {
         None
     }
 
-    /// The graph restricted to `faces` and the loops they own.
-    pub(in crate::families) fn face_subset(&self, faces: &HashSet<u32>) -> Self {
-        let mut subset = self.clone();
-        subset.faces.retain(|face| faces.contains(&face.object_id));
-        subset
-            .face_records
-            .retain(|object_id, _| faces.contains(object_id));
-        let loops = subset
+    /// Restrict this copy of `source` to `faces` and the loops they own. Only
+    /// the face, face-record, and loop sets of `source` are read, so a
+    /// repeated restriction of one copy costs the size of the selection.
+    pub(in crate::families) fn select_faces(&mut self, source: &Self, faces: &HashSet<u32>) {
+        self.faces = source
             .faces
             .iter()
-            .flat_map(|face| face.loops.iter().copied())
-            .collect::<HashSet<_>>();
-        subset.loops.retain(|loop_id, _| loops.contains(loop_id));
-        subset.complete = subset.closed_faces().len() == subset.faces.len();
-        subset
+            .filter(|face| faces.contains(&face.object_id))
+            .cloned()
+            .collect();
+        self.face_records = faces
+            .iter()
+            .filter_map(|id| {
+                source
+                    .face_records
+                    .get(id)
+                    .map(|record| (*id, record.clone()))
+            })
+            .collect();
+        self.loops = self
+            .faces
+            .iter()
+            .flat_map(|face| face.loops.iter())
+            .filter_map(|id| source.loops.get(id).map(|loop_| (*id, loop_.clone())))
+            .collect();
+        self.complete = self.closed_faces().len() == self.faces.len();
     }
 
     /// Follow surface aliases to their canonical terminal identity.

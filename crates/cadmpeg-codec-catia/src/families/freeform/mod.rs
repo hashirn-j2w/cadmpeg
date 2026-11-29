@@ -2653,10 +2653,11 @@ fn transfer_b5_model(
 // resource-cap: MAX_RESTATED_GRAPH_WORK_PER_RECORD = 4
 const MAX_RESTATED_GRAPH_WORK_PER_RECORD: usize = 512;
 
-/// Transfer the closed faces of a restated graph that transfer one at a time.
+/// Transfer the closed faces of a restated graph that transfer in groups.
 ///
-/// Each closed face is transferred alone. The faces that pass are then
-/// transferred together; while that model is refused, the later half of
+/// A group of closed faces that transfers together is kept whole; a group
+/// that is refused splits in halves down to single faces. The kept faces are
+/// then transferred together; while that model is refused, the later half of
 /// them is withheld. The result names every closed face it withholds.
 fn transfer_restated_face_subset(
     ctx: &cadmpeg_core::decode::DecodeContext<'_>,
@@ -2667,48 +2668,38 @@ fn transfer_restated_face_subset(
     admission: &mut FamilyEntityAdmission<'_, '_>,
 ) -> Result<Option<(B5Model, Vec<u32>)>, cadmpeg_core::CodecError> {
     let closed = graph.closed_faces();
-    let mut accepted = Vec::new();
-    let mut rejected = Vec::new();
-    for face in graph
+    let faces = graph
         .faces
         .iter()
-        .filter(|face| closed.contains(&face.object_id))
-    {
-        let single = graph.face_subset(&HashSet::from([face.object_id]));
+        .map(|face| face.object_id)
+        .filter(|face| closed.contains(face))
+        .collect::<Vec<_>>();
+    let mut work = graph.clone();
+    let mut transfers = |selection: &[u32]| -> Result<bool, cadmpeg_core::CodecError> {
+        work.select_faces(graph, &selection.iter().copied().collect());
         let mut probe_refusal = crate::nurbs::LaneRefusals::new();
         let mut probe_admission = FamilyEntityAdmission::new(ctx);
-        if transfer_b5_model(
+        Ok(transfer_b5_model(
             ctx,
-            &single,
+            &work,
             model_inputs,
             base,
             &mut probe_refusal,
             &mut probe_admission,
         )?
-        .is_some()
-        {
-            accepted.push(face.object_id);
-        } else {
-            rejected.push(face.object_id);
-        }
-    }
+        .is_some())
+    };
+    let accepted = transferable_groups(&faces, &mut transfers)?;
+    let mut rejected = faces
+        .iter()
+        .copied()
+        .filter(|face| !accepted.contains(face))
+        .collect::<Vec<_>>();
     let mut kept = accepted.len();
     while kept != 0 {
-        let subset = graph.face_subset(&accepted[..kept].iter().copied().collect());
-        let mut probe_refusal = crate::nurbs::LaneRefusals::new();
-        let mut probe_admission = FamilyEntityAdmission::new(ctx);
-        if transfer_b5_model(
-            ctx,
-            &subset,
-            model_inputs,
-            base,
-            &mut probe_refusal,
-            &mut probe_admission,
-        )?
-        .is_some()
-        {
+        if transfers(&accepted[..kept])? {
             let Some(model) =
-                transfer_b5_model(ctx, &subset, model_inputs, base, refusal, admission)?
+                transfer_b5_model(ctx, &work, model_inputs, base, refusal, admission)?
             else {
                 return Ok(None);
             };
@@ -2719,6 +2710,29 @@ fn transfer_restated_face_subset(
         kept /= 2;
     }
     Ok(None)
+}
+
+/// The faces of `faces`, in order, that lie in a group `transfers` accepts.
+/// A refused group of two or more faces splits into halves.
+fn transferable_groups(
+    faces: &[u32],
+    transfers: &mut impl FnMut(&[u32]) -> Result<bool, cadmpeg_core::CodecError>,
+) -> Result<Vec<u32>, cadmpeg_core::CodecError> {
+    let mut accepted = Vec::new();
+    let mut pending = vec![faces];
+    while let Some(group) = pending.pop() {
+        if group.is_empty() {
+            continue;
+        }
+        if transfers(group)? {
+            accepted.extend_from_slice(group);
+        } else if group.len() > 1 {
+            let (first, second) = group.split_at(group.len() / 2);
+            pending.push(second);
+            pending.push(first);
+        }
+    }
+    Ok(accepted)
 }
 
 fn consolidated_jet_pcurve(
@@ -5676,6 +5690,26 @@ mod tests {
     }
 
     mod rechart_cases;
+
+    #[test]
+    fn refused_face_groups_split_until_each_refused_face_stands_alone() {
+        let faces = (1..=16).collect::<Vec<u32>>();
+        let mut probes = 0;
+        let accepted = super::transferable_groups(&faces, &mut |group: &[u32]| {
+            probes += 1;
+            Ok(!group.iter().any(|face| matches!(face, 3 | 11)))
+        })
+        .expect("probes succeed");
+        assert_eq!(
+            accepted,
+            faces
+                .iter()
+                .copied()
+                .filter(|face| !matches!(face, 3 | 11))
+                .collect::<Vec<_>>()
+        );
+        assert!(probes < faces.len(), "{probes} probes");
+    }
 
     #[test]
     fn identity_chart_jet_pcurve_lowers_to_a_pcurve() {

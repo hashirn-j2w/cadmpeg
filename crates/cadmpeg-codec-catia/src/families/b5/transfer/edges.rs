@@ -87,6 +87,137 @@ pub(super) fn ordered_subrange(
     })
 }
 
+/// Curve parameter interval of an edge defined by its supports: the first
+/// support's interval when it increases and every support shares it, else
+/// `[0, 1]` with each support mapped onto it.
+fn support_parameter_range(first: &B5Support, supports: &[B5Support]) -> [f64; 2] {
+    if first.2[0] < first.2[1] && supports.iter().skip(1).all(|support| support.2 == first.2) {
+        first.2.map(FiniteReal::get)
+    } else {
+        [0.0, 1.0]
+    }
+}
+
+/// Maximum number of spans in the polyline cache fitted to one support-defined
+/// edge.
+// resource-cap: MAX_SUPPORT_CURVE_CACHE_SPANS = 2
+const MAX_SUPPORT_CURVE_CACHE_SPANS: usize = 512;
+
+/// Fit a degree-1 cache through exact lifts of the first support of a
+/// two-surface edge that has no solved 3D curve. A span halves while its midpoint lies farther
+/// than `POINT_TOLERANCE` from its chord and the span cap allows; the stated
+/// fit tolerance is the largest remaining midpoint deviation. The cache uses
+/// the parameter interval of the edge's support definition and must end on
+/// `edge_points`.
+pub(super) fn support_curve_cache(
+    ctx: &cadmpeg_core::decode::DecodeContext<'_>,
+    supports: &[B5Support],
+    surfaces: &BTreeMap<u32, SurfacePlan>,
+    pcurves: &BTreeMap<u32, (PcurveGeometry, bool, [FiniteReal; 2])>,
+    edge_points: [[f64; 3]; 2],
+) -> Result<Option<CurvePlan>, cadmpeg_core::CodecError> {
+    const INITIAL_SPANS: u32 = 4;
+
+    let Some(first @ (surface, pcurve, support_range)) = supports.first() else {
+        return Ok(None);
+    };
+    let (Some(surface), Some((pcurve, _, _))) = (surfaces.get(surface), pcurves.get(pcurve)) else {
+        return Ok(None);
+    };
+    let range = support_parameter_range(first, supports);
+    let [r0, r1] = support_range.map(FiniteReal::get);
+    let lift = |parameter: f64| -> Result<Option<[f64; 3]>, cadmpeg_core::CodecError> {
+        let t = r0 + (parameter - range[0]) / (range[1] - range[0]) * (r1 - r0);
+        let Some(uv) =
+            cadmpeg_ir::eval::finite_or_refusal(cadmpeg_ir::eval::decode::outer_refusal(
+                cadmpeg_ir::eval::decode::pcurve_uv(ctx, pcurve, t),
+            )?)?
+        else {
+            return Ok(None);
+        };
+        Ok(
+            cadmpeg_ir::eval::finite_or_refusal(cadmpeg_ir::eval::decode::outer_refusal(
+                cadmpeg_ir::eval::decode::surface_point(ctx, &surface.geometry, uv.u, uv.v),
+            )?)?
+            .map(|point| {
+                let point = point.get();
+                [point.x, point.y, point.z]
+            }),
+        )
+    };
+    let mut samples = Vec::new();
+    for step in 0..=INITIAL_SPANS {
+        let parameter = if step == INITIAL_SPANS {
+            range[1]
+        } else {
+            range[0] + (range[1] - range[0]) * f64::from(step) / f64::from(INITIAL_SPANS)
+        };
+        let Some(point) = lift(parameter)? else {
+            return Ok(None);
+        };
+        samples.push((parameter, point));
+    }
+    let Some(&last) = samples.last() else {
+        return Ok(None);
+    };
+    let deviation = loop {
+        let mut refined = Vec::with_capacity(samples.len());
+        let mut worst = 0.0_f64;
+        let mut split = false;
+        let mut spans = samples.len() - 1;
+        for pair in samples.windows(2) {
+            let [(t0, p0), (t1, p1)] = [pair[0], pair[1]];
+            refined.push(pair[0]);
+            let middle = 0.5 * (t0 + t1);
+            let Some(point) = lift(middle)? else {
+                return Ok(None);
+            };
+            let chord = std::array::from_fn(|axis| 0.5 * (p0[axis] + p1[axis]));
+            let error = distance(point, chord);
+            if !error.is_finite() {
+                return Ok(None);
+            }
+            if error > super::POINT_TOLERANCE && spans < MAX_SUPPORT_CURVE_CACHE_SPANS {
+                refined.push((middle, point));
+                spans += 1;
+                split = true;
+            } else {
+                worst = worst.max(error);
+            }
+        }
+        refined.push(last);
+        samples = refined;
+        if !split {
+            break worst;
+        }
+    };
+    let (start, end) = (samples[0].1, samples[samples.len() - 1].1);
+    if distance(start, edge_points[0]).max(distance(end, edge_points[1])) > super::POINT_TOLERANCE {
+        return Ok(None);
+    }
+    let mut knots = vec![range[0]];
+    knots.extend(samples.iter().map(|(parameter, _)| *parameter));
+    knots.push(range[1]);
+    let points = samples
+        .into_iter()
+        .map(|(_, [x, y, z])| cadmpeg_ir::math::Point3::new(x, y, z))
+        .collect();
+    let Ok(curve) =
+        cadmpeg_ir::geometry::nurbs::NurbsCurve::from_lanes(1, knots, points, None, false)
+    else {
+        return Ok(None);
+    };
+    let Ok(fit_tolerance) = cadmpeg_ir::geometry::legacy_cache::FitTolerance::try_new(deviation)
+    else {
+        return Ok(None);
+    };
+    Ok(Some(CurvePlan {
+        geometry: CurveGeometry::Solved(SolvedCurveGeometry::Nurbs(curve)),
+        parameter_range: Some(range),
+        cache_fit_tolerance: Some(fit_tolerance),
+    }))
+}
+
 pub(super) fn b5_edge_support_definition(
     supports: &[B5Support],
     surface_ids: &HashMap<u32, SurfaceId>,
@@ -107,13 +238,8 @@ pub(super) fn b5_edge_support_definition(
     }) {
         return None;
     }
-    let parameter_range = solved_parameter_range.unwrap_or_else(|| {
-        if first.2[0] < first.2[1] && supports.iter().skip(1).all(|support| support.2 == first.2) {
-            first.2.map(FiniteReal::get)
-        } else {
-            [0.0, 1.0]
-        }
-    });
+    let parameter_range =
+        solved_parameter_range.unwrap_or_else(|| support_parameter_range(first, supports));
     let mut sides = std::array::from_fn(|_| IntcurveSupportSide {
         surface: None,
         pcurve: None,
