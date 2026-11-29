@@ -160,6 +160,9 @@ impl ConsolidatedPcurve {
     }
 }
 
+/// Array marker whose knot lane ends with one `01` byte.
+const PCURVE_TERMINATED_KNOTS: u8 = 0x04;
+
 fn parse_consolidated_pcurve(
     data: &[u8],
     pos: usize,
@@ -223,8 +226,9 @@ fn pcurve_layout(
         return None;
     }
     let mut wide_extrapolation = None;
+    let knot_terminal = *data.get(at)? == PCURVE_TERMINATED_KNOTS;
     let extrapolation_sites = match *data.get(at)? {
-        0x0c => {
+        0x0c | PCURVE_TERMINATED_KNOTS => {
             at += 1;
             0
         }
@@ -252,6 +256,12 @@ fn pcurve_layout(
     }
     let knot_at = at;
     at += knot_bytes;
+    if knot_terminal {
+        if data.get(at) != Some(&0x01) {
+            return None;
+        }
+        at += 1;
+    }
     if owned && wide_extrapolation.is_none() && data.get(at) == Some(&wide_channel::MARKER_VALUE) {
         if usize::from(View::u16_le_at(
             data.get(at..end)?,
