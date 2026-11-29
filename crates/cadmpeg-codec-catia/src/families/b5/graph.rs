@@ -1819,6 +1819,35 @@ pub(in crate::families) fn restated_jet_pcurve(
     })
 }
 
+/// Builds the pcurve of a multi-span consolidated class-`21` record. The
+/// occurrence interval is `[0, span]` and starts at the first knot.
+pub(in crate::families) fn restated_spline_pcurve(
+    object_id: u32,
+    surface: u32,
+    degree: u32,
+    (distinct_knots, multiplicities): (Vec<FiniteReal>, Vec<u32>),
+    control_points: Vec<FiniteVector<2>>,
+    span: PositiveReal,
+) -> Option<B5Pcurve> {
+    (distinct_knots.len() == multiplicities.len()
+        && distinct_knots.windows(2).all(|pair| pair[0] < pair[1]))
+    .then_some(())?;
+    let native_origin = *distinct_knots.first()?;
+    Some(B5Pcurve {
+        object_id,
+        surface,
+        degree,
+        distinct_knots,
+        multiplicities,
+        control_points,
+        weights: None,
+        parameter_range: None,
+        parameterization: B5PcurveParameterization::Translated { native_origin },
+        class_21_suffix_scalar: Some(span),
+        lifted_endpoints: None,
+    })
+}
+
 fn object_stream_pcurve_candidate(
     ctx: &DecodeContext<'_>,
     jet: &crate::families::a5a8::records::A8Pcurve,
