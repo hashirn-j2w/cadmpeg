@@ -777,6 +777,40 @@ fn a5_pcurve_parser_reads_compact_support_and_uv_jet() {
 }
 
 #[test]
+fn a5_pcurve_parser_reads_terminated_knot_lane() {
+    // Marker `04` replaces `08 09`, and one `01` byte follows the two knots.
+    let base = a5_pcurve_stream();
+    let payload = &base[8..];
+    let mut terminated = payload[..5].to_vec();
+    terminated.push(0x04);
+    terminated.extend_from_slice(&payload[7..23]);
+    terminated.push(0x01);
+    terminated.extend_from_slice(&payload[23..]);
+    let mut record = vec![0xa5, 0x03, 0x20];
+    record.extend_from_slice(&u32::try_from(terminated.len()).unwrap().to_le_bytes());
+    record.push(0x05);
+    record.extend_from_slice(&terminated);
+
+    let pcurves = crate::families::a5a8::records::a5_pcurves(&record);
+    assert_eq!(pcurves.len(), 1);
+    assert_eq!(pcurves[0].support_id, 0x1234);
+    assert_eq!(pcurves[0].extrapolation_sites, 0);
+    assert_eq!(
+        pcurves[0]
+            .points()
+            .into_iter()
+            .map(FiniteVector::get)
+            .collect::<Vec<_>>(),
+        vec![[0.0, 0.0], [1.0, 1.0]]
+    );
+    assert_eq!(pcurves[0].range.endpoints(), [0.0, 1.0]);
+
+    let terminal = 8 + 6 + 16;
+    record[terminal] = 0x05;
+    assert!(crate::families::a5a8::records::a5_pcurves(&record).is_empty());
+}
+
+#[test]
 fn consolidated_pcurve_parser_reads_width2_frame() {
     let pcurves = crate::families::a5a8::records::a5_pcurves(&a6_pcurve_stream());
     assert_eq!(pcurves.len(), 1);
