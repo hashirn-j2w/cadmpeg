@@ -5,7 +5,7 @@ use super::{
 use crate::loss::CatiaLossCode;
 use crate::native::CatiaNative;
 use crate::test_support::test_product::{
-    document, document_of, position_packet, stream, stream_linking, BOLT_DOCUMENT, BOLT_INSTANCE, FRAME_INSTANCE,
+    document, document_after, document_of, position_packet, stream, stream_linking, BOLT_DOCUMENT, BOLT_INSTANCE, FRAME_INSTANCE,
     OWN_DOCUMENT, ROOT, WHEEL_DOCUMENT, WHEEL_INSTANCE, WHEEL_SLOTS,
 };
 use crate::test_support::with_service_context;
@@ -264,7 +264,7 @@ fn sibling_documents_resolve_by_product_container_identifier() {
         &stream_linking(&identity, &AXLE_DOCUMENT, &HUB_DOCUMENT),
     );
     let folder = Folder(vec![
-        ("axle.CATPart", document_of(&AXLE_DOCUMENT, &[])),
+        ("axle.CATPart", document_after(1024, &AXLE_DOCUMENT, &[])),
         ("bolt-a.CATPart", document_of(&BOLT_DOCUMENT, &[])),
         ("bolt-b.CATPart", document_of(&BOLT_DOCUMENT, &[])),
         ("notes.txt", b"not a document".to_vec()),

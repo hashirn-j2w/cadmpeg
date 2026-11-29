@@ -49,9 +49,9 @@ const PRODUCT_CONTAINER_NAME: &[u8] = b"CATProdCont\0";
 /// Bytes from a declaration's class name to its identifier marker: two
 /// class names and their padding.
 const DECLARATION_NAME_SPAN: usize = 256;
-/// Bytes read from the start of a sibling's `Data` stream: the first
-/// declaration.
-const DECLARATION_PEEK: u32 = 512;
+/// Bytes read from the start of a sibling's `Data` stream: its container
+/// declarations.
+const DECLARATION_PEEK: u32 = 1 << 16;
 /// Largest directory read from a sibling document.
 const MAX_SIBLING_DIRECTORY: u32 = 4 << 20;
 /// Deepest chain of product documents that open one another.

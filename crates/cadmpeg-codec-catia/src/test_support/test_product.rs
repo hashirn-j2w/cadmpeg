@@ -187,11 +187,19 @@ pub(crate) fn document(records: &[u8]) -> Vec<u8> {
 
 /// [`document`] whose product container has the identifier `container`.
 pub(crate) fn document_of(container: &[u8; 16], records: &[u8]) -> Vec<u8> {
-    let mut data = vec![0; 40];
-    data[8..12].copy_from_slice(b"\x01\x00\x05\x00");
-    data[12..16].copy_from_slice(&1u32.to_le_bytes());
-    data[16..24].copy_from_slice(b"\x01\x00\x6c\x00\x02\x00\x00\x00");
-    data[32..36].copy_from_slice(b"\x02\x00\x81\x20");
+    document_after(0, container, records)
+}
+
+/// [`document_of`] whose `Data` stream holds `leading` bytes of other
+/// declarations before the product container declaration.
+pub(crate) fn document_after(leading: usize, container: &[u8; 16], records: &[u8]) -> Vec<u8> {
+    let mut data = vec![0; leading + 40];
+    let data_start = leading;
+    let declaration = &mut data[data_start..];
+    declaration[8..12].copy_from_slice(b"\x01\x00\x05\x00");
+    declaration[12..16].copy_from_slice(&1u32.to_le_bytes());
+    declaration[16..24].copy_from_slice(b"\x01\x00\x6c\x00\x02\x00\x00\x00");
+    declaration[32..36].copy_from_slice(b"\x02\x00\x81\x20");
     data.extend_from_slice(b"\x04\x00\x00\x00CATProdCont\0CATFeatCont\0");
     data.extend_from_slice(b"\x03\x00\xf7\x00\x03\x00\x00\x00");
     data.extend_from_slice(container);
