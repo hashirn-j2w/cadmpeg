@@ -579,3 +579,13 @@ different, independently constrained orientation route.
 **Conflict.** The extended controls previously failed the row-prefix gate. No decoded rational NURBS surface validates these extended readings.
 
 **Note.** The legacy symmetric and flat-grid forms retain their established readings.
+
+## 9. Product structure
+
+### PS-01. Axis order of placement slots
+
+**Question.** Do slots zero to eight of a `_Position` value store the rotation matrix by columns or by rows?
+
+**Known.** `catia.md` §7.7 gives the `_Position` packet: twelve slots, of which the first nine are an orthonormal matrix and the last three are the origin. The decoder reads slots zero to two as the image of the X axis, slots three to five as the image of the Y axis, and slots six to eight as the image of the Z axis. A symmetric rotation has the same value under both readings. The transpose of an orthonormal matrix is orthonormal, so the stored values do not select a reading.
+
+**Need.** Save a product with one instance rotated by a quarter turn about Z and moved along X. Compare the sign of slot one and slot three with the direction of the turn.

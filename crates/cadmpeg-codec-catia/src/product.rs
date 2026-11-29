@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Product structure of a product document: the root product, its
 //! instances, their placements, and the documents the instances place
-//! ([spec §7.9](https://github.com/cadmpeg/cadmpeg/blob/main/docs/formats/catia.md#79-product-structure)).
+//! ([spec §7.7](https://github.com/cadmpeg/cadmpeg/blob/main/docs/formats/catia.md#77-product-structure)).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -295,10 +295,7 @@ fn placement(packets: &[ValuePacket<'_>]) -> Placement {
             (*slot, rest) = match rest {
                 [0xe7, rest @ ..] => (1.0, rest),
                 [0xe8, rest @ ..] => (0.0, rest),
-                [0xe6, rest @ ..] => (
-                    f64::from_le_bytes(rest.get(..8)?.try_into().ok()?),
-                    rest.get(8..)?,
-                ),
+                [0xe6, rest @ ..] => (View::f64_le_at(rest, 0)?, rest.get(8..)?),
                 _ => return None,
             };
         }
@@ -341,7 +338,9 @@ fn document_link(file: &[u8], object: &CatiaObjectRecord) -> Option<DocumentLink
     let entity = rest.strip_prefix(&LINK_ENTITY_LEAD)?;
     Some(DocumentLink {
         container: ContainerId(*container),
-        entity: u32::from_le_bytes(entity.try_into().ok()?),
+        entity: (entity.len() == 4)
+            .then(|| View::u32_le_at(entity, 0))
+            .flatten()?,
     })
 }
 
@@ -511,7 +510,7 @@ fn identity_key(key: std::fmt::Arguments<'_>) -> Result<IdentityKey, CodecError>
 struct Scope<'k>(Option<&'k str>);
 
 impl Scope<'_> {
-    fn namespace(self, kind: &str) -> Result<IdentityNamespace, CodecError> {
+    fn identities(self, kind: &str) -> Result<IdentityNamespace, CodecError> {
         let scope = match self.0 {
             Some(key) => format!("{key}@model"),
             None => "model".to_owned(),
@@ -521,7 +520,7 @@ impl Scope<'_> {
 
     fn definition(self, key: std::fmt::Arguments<'_>) -> Result<ProductDefinitionId, CodecError> {
         Ok(ProductDefinitionId::compose(
-            &self.namespace("product-definition")?,
+            &self.identities("product-definition")?,
             identity_key(key)?,
         ))
     }
@@ -703,7 +702,7 @@ impl Transfer<'_, '_, '_> {
                 }
             };
             let id = OccurrenceId::compose(
-                &scope.namespace("occurrence")?,
+                &scope.identities("occurrence")?,
                 identity_key(format_args!(
                     "instance-{graph_offset}-{}",
                     instance.entity_id

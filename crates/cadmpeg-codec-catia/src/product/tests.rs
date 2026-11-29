@@ -9,6 +9,7 @@ use crate::test_support::test_product::{
     OWN_DOCUMENT, ROOT, WHEEL_DOCUMENT, WHEEL_INSTANCE, WHEEL_SLOTS,
 };
 use crate::test_support::with_service_context;
+use cadmpeg_core::text::NonBlankString;
 use cadmpeg_ir::document::CadIr;
 use cadmpeg_ir::products::{ProductDefinitionKind, Storage};
 
@@ -117,7 +118,7 @@ fn transfer_states_an_assembly_with_placed_occurrences() {
         panic!("root is stored in the root file");
     };
     assert_eq!(
-        document.document_id.as_ref().map(|id| id.as_str()),
+        document.document_id.as_ref().map(NonBlankString::as_str),
         Some("726f6f742d636f6e7461696e65722121")
     );
 
@@ -147,11 +148,11 @@ fn transfer_states_an_assembly_with_placed_occurrences() {
         panic!("the wheel document is not opened");
     };
     assert_eq!(
-        wheel_document.document_id.as_ref().map(|id| id.as_str()),
+        wheel_document.document_id.as_ref().map(NonBlankString::as_str),
         Some("776865656c2d636f6e7461696e657221")
     );
     assert_eq!(
-        wheel_document.object.as_ref().map(|object| object.as_str()),
+        wheel_document.object.as_ref().map(NonBlankString::as_str),
         Some("2")
     );
 
@@ -310,7 +311,7 @@ fn sibling_documents_resolve_by_product_container_identifier() {
         panic!("the wheel product is a component file");
     };
     assert_eq!(
-        wheel_document.path.as_ref().map(|path| path.as_str()),
+        wheel_document.path.as_ref().map(NonBlankString::as_str),
         Some("wheel.CATProduct")
     );
     assert_eq!(wheel_file.kind, Some(ProductDefinitionKind::Assembly));
@@ -325,7 +326,7 @@ fn sibling_documents_resolve_by_product_container_identifier() {
         wheel_file
             .occurrences
             .iter()
-            .map(|id| id.as_str())
+            .map(cadmpeg_ir::ids::OccurrenceId::as_str)
             .collect::<Vec<_>>(),
         [
             format!("catia:file-1@model:occurrence#instance-{}-5", graph_offset(&wheel)),
@@ -338,7 +339,7 @@ fn sibling_documents_resolve_by_product_container_identifier() {
     };
     assert!(nested_wheel.prototype.as_str().starts_with("catia:file-1@model:"));
     assert_eq!(
-        axle.path.as_ref().map(|path| path.as_str()),
+        axle.path.as_ref().map(NonBlankString::as_str),
         Some("axle.CATPart")
     );
 
@@ -355,7 +356,7 @@ fn sibling_documents_resolve_by_product_container_identifier() {
         panic!("a part document is not opened");
     };
     assert_eq!(
-        bolt_document.path.as_ref().map(|path| path.as_str()),
+        bolt_document.path.as_ref().map(NonBlankString::as_str),
         Some("bolt-a.CATPart")
     );
     assert!(losses

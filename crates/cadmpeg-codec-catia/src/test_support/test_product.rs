@@ -55,6 +55,10 @@ pub(crate) const WHEEL_SLOTS: [f64; 12] = [
     0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 10.0, 20.0, 30.0,
 ];
 
+/// Entity identity, definition prefix, value payload, object head, and
+/// object payload of one paired record.
+type Record = (u32, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
+
 fn product_prefix(flags: u8) -> Vec<u8> {
     vec![0x00, flags, PRODUCT, PRODUCT + 1]
 }
@@ -115,7 +119,7 @@ pub(crate) fn stream(wheel_position: &[u8]) -> Vec<u8> {
 pub(crate) fn stream_linking(wheel_position: &[u8], wheel: &[u8; 16], bolt: &[u8; 16]) -> Vec<u8> {
     let local_head = [0x14, 0x01, 0x83, 0x83];
     let identity = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
-    let records: [(u32, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>); 6] = [
+    let records: [Record; 6] = [
         (
             ROOT,
             product_prefix(0x04),
