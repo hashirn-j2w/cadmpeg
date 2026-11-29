@@ -94,11 +94,19 @@ fn coordinate_bits(point: FinitePoint3) -> [i64; 3] {
     [point.x, point.y, point.z].map(|value| value.to_bits().cast_signed())
 }
 
+/// A coordinate whose binary64 prediction has magnitude below this value is
+/// stored as its complete IEEE-754 pattern.
+const DIRECT_PREDICTION_LIMIT: f64 = 1.0;
+
+fn value(bits: i64) -> f64 {
+    f64::from_bits(bits.cast_unsigned())
+}
+
 /// Expand the pole block into `u_count` rows of `v_count` poles.
 ///
 /// The block stores row zero and column zero as binary64 triples. Each other
 /// coordinate is the wrapping sum `up + left - diagonal` of the neighbouring
-/// IEEE-754 bit patterns plus one residual.
+/// IEEE-754 bit patterns plus one residual, or one direct 64-bit pattern.
 fn poles(block: &[u8], u_count: usize, v_count: usize) -> Option<Vec<FinitePoint3>> {
     let stored = u_count.checked_add(v_count)?.checked_sub(1)?;
     let stream = block.get(stored.checked_mul(24)?..)?;
@@ -117,6 +125,11 @@ fn poles(block: &[u8], u_count: usize, v_count: usize) -> Option<Vec<FinitePoint
             let (up, left, diagonal) = (grid[at - v_count], grid[at - 1], grid[at - v_count - 1]);
             let mut point = [0i64; 3];
             for axis in 0..3 {
+                let estimate = value(up[axis]) + value(left[axis]) - value(diagonal[axis]);
+                if estimate.abs() < DIRECT_PREDICTION_LIMIT {
+                    point[axis] = bits.take(64)?.cast_signed();
+                    continue;
+                }
                 // wrapping-exception: pole prediction is modular over the 64-bit IEEE-754 pattern
                 let sum = up[axis].wrapping_add(left[axis]);
                 // wrapping-exception: pole prediction is modular over the 64-bit IEEE-754 pattern
@@ -129,10 +142,7 @@ fn poles(block: &[u8], u_count: usize, v_count: usize) -> Option<Vec<FinitePoint
     }
     bits.closes().then_some(())?;
     grid.into_iter()
-        .map(|[x, y, z]| {
-            let [x, y, z] = [x, y, z].map(|bits| f64::from_bits(bits.cast_unsigned()));
-            FinitePoint3::new(Point3::new(x, y, z))
-        })
+        .map(|[x, y, z]| FinitePoint3::new(Point3::new(value(x), value(y), value(z))))
         .collect()
 }
 

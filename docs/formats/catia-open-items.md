@@ -580,12 +580,12 @@ different, independently constrained orientation route.
 
 **Note.** The legacy symmetric and flat-grid forms retain their established readings.
 
-### PP-01. Packed pole residuals wider than the six-bit length
+### PP-01. Packed pole blocks that do not close
 
-**Question.** Which bit-stream production stores a packed class-`34` pole residual whose magnitude needs more than the six-bit length admits?
+**Question.** Which production stores the coordinates of a packed class-`34` pole block that does not close under the direct and residual forms?
 
-**Known.** `catia.md` §6.1 "Packed pole form" defines the residual as a six-bit length, a sign bit, and the magnitude bits below an implicit leading one. A block read with that grammar ends in its last `u64le` word with zero bits after the last residual. A second population of blocks has the same axis headers, block length field, stored row and column poles, and `36 03` tail, and does not close: `3·(nu−1)·(nv−1)` residuals read with the six-bit grammar end before the last word or run past the block. The stored poles of half of those blocks have one coordinate axis with both signs, so one predicted pattern and its pole differ by about `2^63`. Blocks that close have lengths of at most 47 bits.
+**Known.** `catia.md` §6.1 "Packed pole form" defines the direct 64-bit form and the six-bit residual form of each coordinate. A block read with that grammar ends in its last `u64le` word with zero bits after the last coordinate. A small population of single-span blocks with the same axis headers, block length field, stored row and column poles, and `36 03` tail does not close: the coordinate count ends before the last word or runs past the block.
 
-**Need.** Save a surface whose stored poles cross zero on one axis and a copy translated so that every coordinate is positive. Compare the two bit streams at the first residual that differs in length.
+**Need.** Save a surface whose stored poles cross `±1` on one axis and copies translated by one unit along that axis in each direction. Compare the three bit streams at the first coordinate that changes form.
 
-**Note.** The decoder reads the six-bit grammar and transfers no geometry for a block that does not close.
+**Note.** The decoder transfers no geometry for a block that does not close.
