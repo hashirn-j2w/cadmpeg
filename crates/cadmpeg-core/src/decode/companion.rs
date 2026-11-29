@@ -33,6 +33,28 @@ pub trait Companions: Debug {
     fn locate(&self, _anchor: Option<&str>, _path: &str) -> Result<String, String> {
         Err("the companion file source does not locate files".to_owned())
     }
+
+    /// The names of the files in the directory of the file that `anchor`
+    /// identifies, or of the decoded input when `anchor` is `None`. Each
+    /// name is a path that [`Companions::open`] reads from the same anchor.
+    /// The default refuses: the source opens files by path only.
+    fn siblings(&self, _anchor: Option<&str>) -> Result<Vec<String>, String> {
+        Err("the companion file source does not list files".to_owned())
+    }
+
+    /// At most `len` bytes of the file that `path` names, from byte
+    /// `offset`, read relative to `anchor` as [`Companions::open`] reads it.
+    /// The result is shorter where the file ends first. The default refuses:
+    /// the source opens whole files only.
+    fn read_at(
+        &self,
+        _anchor: Option<&str>,
+        _path: &str,
+        _offset: u64,
+        _len: u64,
+    ) -> Result<Vec<u8>, String> {
+        Err("the companion file source does not read file ranges".to_owned())
+    }
 }
 
 /// The result of a companion request.
@@ -89,6 +111,42 @@ impl<'a> DecodeContext<'a> {
             }
             Err(reason) => Ok(CompanionLoad::Unavailable(reason)),
         }
+    }
+
+    /// The names of the files beside the file that `anchor` identifies, or
+    /// beside the decoded input when `anchor` is `None`. The error is the
+    /// reason that the files are not listed.
+    pub fn companion_siblings(&self, anchor: Option<&str>) -> Result<Vec<String>, String> {
+        match self.companions {
+            Some(companions) => companions.siblings(anchor),
+            None => Err("the decode has no companion file source".to_owned()),
+        }
+    }
+
+    /// At most `len` bytes of the file that `path` names, from byte `offset`,
+    /// with `len` charged to the input budget. `None` where the range is not
+    /// available or the remaining input budget is less than `len`.
+    pub fn read_companion_at(
+        &self,
+        anchor: Option<&str>,
+        path: &str,
+        offset: u64,
+        len: u64,
+    ) -> Result<Option<Vec<u8>>, CodecError> {
+        let Some(companions) = self.companions else {
+            return Ok(None);
+        };
+        let within_budget = self
+            .policy()
+            .limits
+            .max_input_bytes
+            .checked_sub(self.budget.input_bytes())
+            .is_some_and(|remaining| len <= remaining);
+        if !within_budget {
+            return Ok(None);
+        }
+        self.budget.charge_input(len, "read companion file range")?;
+        Ok(companions.read_at(anchor, path, offset, len).ok())
     }
 
     /// The identity of the file that `path` names, relative to the file that

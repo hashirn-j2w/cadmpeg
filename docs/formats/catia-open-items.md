@@ -589,3 +589,13 @@ different, independently constrained orientation route.
 **Need.** Save a surface whose stored poles cross zero on one axis and a copy translated so that every coordinate is positive. Compare the two bit streams at the first residual that differs in length.
 
 **Note.** The decoder reads the six-bit grammar and transfers no geometry for a block that does not close.
+
+## 9. Product structure
+
+### PS-01. Axis order of placement slots
+
+**Question.** Do slots zero to eight of a `_Position` value store the rotation matrix by columns or by rows?
+
+**Known.** `catia.md` §7.7 gives the `_Position` packet: twelve slots, of which the first nine are an orthonormal matrix and the last three are the origin. The decoder reads slots zero to two as the image of the X axis, slots three to five as the image of the Y axis, and slots six to eight as the image of the Z axis. A symmetric rotation has the same value under both readings. The transpose of an orthonormal matrix is orthonormal, so the stored values do not select a reading.
+
+**Need.** Save a product with one instance rotated by a quarter turn about Z and moved along X. Compare the sign of slot one and slot three with the direction of the turn.

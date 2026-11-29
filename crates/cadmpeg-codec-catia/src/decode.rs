@@ -3714,6 +3714,21 @@ fn finish_decode(
                 appearance_transfer.transferred_packets(),
             )));
     }
+    let component_files = crate::product::transfer(
+        ctx,
+        &mut ir,
+        &scan.data,
+        &native,
+        refusal,
+        &mut report.losses,
+    )?;
+    if component_files.is_some() && ir.geometry.bodies.is_empty() {
+        let absent = [
+            CatiaLossCode::GeometryBrepNotTransferred.kind(),
+            CatiaLossCode::TopologyGraphNotBuilt.kind(),
+        ];
+        report.losses.retain(|loss| !absent.contains(&loss.code));
+    }
     if ctx.depth() >= cadmpeg_core::decode::DecodeDepth::Design {
         cadmpeg_ir::design::projection::project_layer(
             ctx,
@@ -3729,7 +3744,7 @@ fn finish_decode(
         annotations = restated.build();
     }
     native.store_owned(ctx, ir.native.namespace_mut(cadmpeg_ir::codec_id!("catia")))?;
-    decode_result(
+    let mut decoded = decode_result(
         ctx,
         scan,
         matched,
@@ -3737,7 +3752,12 @@ fn finish_decode(
         report,
         (annotations, unknowns, untyped),
         given_up,
-    )
+    )?;
+    decoded
+        .source_fidelity
+        .file_digests
+        .extend(component_files.unwrap_or_default());
+    Ok(decoded)
 }
 
 /// Modeling scope of a part's decoded object graphs.

@@ -1986,6 +1986,40 @@ The marker is at core offset zero, the stored tag at offset four, flag at offset
 The complete four-byte slot spans core offsets eleven through fourteen. Its low byte alone is not a record identity. Numbered labels and storage order do not assign face ordinals. The flag, two-byte prefix, and five-byte tail remain unassigned. These members are separate from outer alias rows. A discriminator overlapping a complete framed string is string data; the final `33` byte of `GC.3` followed by `01 00 00` does not form a nullable prefix.
 
 
+### 7.7 Product structure
+
+A product document stores its assembly in the object graph of its `CATProdCont` container (§3.1). A part document stores the same root product record with an empty component list.
+
+The class of a record is the catalog entry that the class field of its definition prefix `<lead> <flags> <class> <second>` selects (§7.3). A product record has class `ASMPRODUCT`. A representation bag has class `PRDBAGREP`. The `7C0A` payload of a product record or a representation bag is a run of field segments `<field> <count> 81 (<entity> <persistent-id>){count}` (§7.3). The segment named `_Component` lists product records. The segment named `_BagRepsList` lists representation bags.
+
+The `7C07` value payload of a product record or a representation bag is a run of value packets closed by `FE`:
+
+```text
+value_packet := <field> <prefix:int> E8 <type:2B> 37 <body> FE
+              | <field> <prefix:int> E9 <type:2B> 20 37 <body> FE
+```
+
+`field` is a tag byte or a wide `32 <ordinal:u32le>` selector. `prefix` is an integer token: `80 <u32le>`, a one-byte atom, or a paged atom. `body` is a run of tokens that ends before the first `FE` at a token boundary. A body token is `32 <u32le>`, `80 <u32le>`, `E6 <f64le>`, `E5 <length:u32le> <bytes[length]>`, a two-byte paged atom `D1..E4 <low>`, or one byte. A packet with an empty body is closed by `FE FE`.
+
+| Field           | Type bytes | Body                                         | Value                              |
+| --------------- | ---------- | -------------------------------------------- | ---------------------------------- |
+| `_PartNumber`   | `C1 12`    | one field token                              | the catalog entry is the part number |
+| `_InstanceName` | `C0 12`    | one field token                              | the catalog entry is the instance name |
+| `_Position`     | `F4 07`    | `8D 81 <slot>{12}`                           | the placement of the instance      |
+
+A placement slot is `E7` for the value one, `E8` for the value zero, or `E6 <value:f64le>`. Slots zero to eight are the nine coefficients of the rotation and slots nine to eleven are the origin in millimetres. The rotation is orthonormal. Its determinant is positive one for a rigid placement and negative one for a mirrored placement. The slots are the images of the X, Y, and Z axes in that order: row `r` of the rotation matrix is slots `r`, `3 + r`, and `6 + r`.
+
+A document link is a 29-byte string in the head of a `7C09` object record:
+
+```text
+linked_head   := <lead:u8> 00 E5 <29:u32le> <document_link> <tail>
+document_link := 11 03 <container:16B> 07 00 00 00 05 00 09 <entity:u32le>
+```
+
+`container` equals the 16-byte identifier of the `CATProdCont` declaration in the outer `Data` stream of the linked document (§3.1). That declaration stores its class name `CATProdCont` as a NUL-terminated string; the identifier follows the next `03 00 f7 00 03 00 00 00` marker. `entity` is an entity identity in the object graph of that container. A link to the root product of a document stores the identity of that root product record. The name and the path of the linked file are not stored.
+
+The root product is the one product record of the graph whose object record has no document link and which no `_Component` list of another unlinked product record names. Its `_PartNumber` is the part number of the document. Each product record in its `_Component` list is an instance. The instance stores its name in `_InstanceName`. Its placement in the frame of the owning product is the `_Position` of the first representation bag in its `_BagRepsList` that stores one. An instance whose object record has a document link places the root product of the linked document. The `_Component` list of such an instance names proxy product records for the instances of the linked document; each proxy links the corresponding instance entity of that document. An instance without a document link is a component stored in the document, and its `_Component` list names its own instances.
+
 ## 8. Zero-entity `a9 03` variant
 
 Let `D` be the outer `directory_offset`, `P` be the outer

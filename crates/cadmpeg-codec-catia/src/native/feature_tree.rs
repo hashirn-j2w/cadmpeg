@@ -194,7 +194,7 @@ pub(crate) fn compact_class(
 
 /// One field token at the start of `bytes` and the bytes after it: the wide
 /// field `32 <ordinal:u32le>` or one tag byte.
-fn field_token(bytes: &[u8]) -> Option<(CatiaFieldToken, &[u8])> {
+pub(crate) fn field_token(bytes: &[u8]) -> Option<(CatiaFieldToken, &[u8])> {
     match bytes {
         [0x32, ..] => Some((
             CatiaFieldToken::Wide(View::u32_le_at(bytes, 1)?),
@@ -207,7 +207,7 @@ fn field_token(bytes: &[u8]) -> Option<(CatiaFieldToken, &[u8])> {
 
 /// The catalog entry a field token selects: zero-based ordinal `tag − 34`
 /// for a tag, one-based `ordinal` for a wide field.
-fn token_entry(catalog: &CatiaCatalog, token: CatiaFieldToken) -> Option<&CatiaCatalogEntry> {
+pub(crate) fn token_entry(catalog: &CatiaCatalog, token: CatiaFieldToken) -> Option<&CatiaCatalogEntry> {
     let index = match token {
         CatiaFieldToken::Tag(tag) => usize::from(tag.checked_sub(COMPACT_TAG_BASE)?),
         CatiaFieldToken::Wide(ordinal) => usize::try_from(ordinal.checked_sub(1)?).ok()?,
@@ -217,7 +217,7 @@ fn token_entry(catalog: &CatiaCatalog, token: CatiaFieldToken) -> Option<&CatiaC
 
 /// The field token at `at` of `payload` that selects a catalog entry, the
 /// entry, and the offset after the token.
-fn payload_field<'c>(
+pub(crate) fn payload_field<'c>(
     payload: &[u8],
     at: usize,
     catalog: &'c CatiaCatalog,
@@ -230,7 +230,7 @@ fn payload_field<'c>(
 /// Integer token of a compact payload: `80 <u32le>` is the value itself, and
 /// the compact `81..D0` and paged `D1..E4 <low>` atoms store the value plus one.
 /// The escaped form must leave the payload's final byte.
-fn int_token(payload: &[u8], at: usize) -> Option<(u32, usize)> {
+pub(crate) fn int_token(payload: &[u8], at: usize) -> Option<(u32, usize)> {
     match *payload.get(at)? {
         0x80 => {
             let end = at.checked_add(5)?;
@@ -246,13 +246,13 @@ fn int_token(payload: &[u8], at: usize) -> Option<(u32, usize)> {
     }
 }
 
-struct ListItem {
+pub(crate) struct ListItem {
     offset: usize,
-    entity_id: u32,
+    pub(crate) entity_id: u32,
     persistent_id: u32,
 }
 
-enum SegmentValue<'c> {
+pub(crate) enum SegmentValue<'c> {
     Single {
         offset: usize,
         value: u32,
@@ -266,15 +266,15 @@ enum SegmentValue<'c> {
     },
 }
 
-struct Segment<'c> {
+pub(crate) struct Segment<'c> {
     offset: usize,
     tag: CatiaFieldToken,
-    entry: &'c CatiaCatalogEntry,
-    value: SegmentValue<'c>,
+    pub(crate) entry: &'c CatiaCatalogEntry,
+    pub(crate) value: SegmentValue<'c>,
 }
 
-struct Segmentation<'c> {
-    segments: Vec<Segment<'c>>,
+pub(crate) struct Segmentation<'c> {
+    pub(crate) segments: Vec<Segment<'c>>,
     unsegmented: Option<usize>,
 }
 
@@ -283,7 +283,7 @@ struct Segmentation<'c> {
 /// value is a counted list `<count> 81 (<entity> <persistent-id>){count}`,
 /// one field of a record `FD <entity> <field>`, or one integer token. The
 /// walk stops at the first byte no segment covers.
-fn segment<'c>(payload: &[u8], catalog: &'c CatiaCatalog) -> Segmentation<'c> {
+pub(crate) fn segment<'c>(payload: &[u8], catalog: &'c CatiaCatalog) -> Segmentation<'c> {
     let is_terminal = |at: usize| {
         payload
             .get(at..)
@@ -508,7 +508,7 @@ fn design_class(class: &CatiaCompactClass) -> CatiaDesignClass {
 
 /// The `7C0A` payload bytes of a nested object record: the record's last
 /// `payload.size` bytes.
-fn object_payload<'b>(bytes: &'b [u8], object: &super::CatiaObjectRecord) -> Option<&'b [u8]> {
+pub(crate) fn object_payload<'b>(bytes: &'b [u8], object: &super::CatiaObjectRecord) -> Option<&'b [u8]> {
     if object.inline_body.is_some() || object.payload.size == 0 {
         return None;
     }

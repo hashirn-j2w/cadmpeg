@@ -1205,8 +1205,20 @@ fn parse_directory_region(
     {
         return None;
     }
-    let dirbuf = &data[dir_offset..dir_offset + dir_length];
-    let file_len = data.len();
+    parse_directory_buffer(
+        &data[dir_offset..dir_offset + dir_length],
+        physical_base,
+        data.len(),
+    )
+}
+
+/// The descriptors of the directory bytes `dirbuf` of a file of `file_len`
+/// bytes.
+fn parse_directory_buffer(
+    dirbuf: &[u8],
+    physical_base: usize,
+    file_len: usize,
+) -> Option<InnerDir> {
     let mut descriptors = Vec::new();
 
     // At each candidate extent-count field, validate every extent and the
@@ -1465,6 +1477,37 @@ fn logical_stream_length(file_len: usize, descriptor: &Descriptor, inner: usize)
     // Disjoint extents of one stream span at most the file. A longer stream
     // repeats physical bytes, which the container does not do.
     (length <= file_len).then_some(length)
+}
+
+/// The physical offset and length of the first extent of the outer `Data`
+/// stream, read from the directory bytes of a file of `file_len` bytes.
+pub(crate) fn outer_data_extent(directory: &[u8], file_len: usize) -> Option<(u32, u32)> {
+    (directory.get(..DIR_MAGIC.len()) == Some(DIR_MAGIC.as_slice())).then_some(())?;
+    let outer = parse_directory_buffer(directory, 0, file_len)?;
+    let mut named = outer
+        .descriptors
+        .iter()
+        .filter(|descriptor| descriptor.name == "Data");
+    let extent = named.next()?.extents.first()?;
+    named
+        .next()
+        .is_none()
+        .then_some((extent.phys_off, extent.phys_len))
+}
+
+/// The outer logical stream named `Data`, when the directory names one.
+pub(crate) fn outer_data_stream(data: &[u8]) -> Option<Vec<u8>> {
+    let outer = parse_outer_stream_directory(data)?;
+    let mut named = outer
+        .descriptors
+        .iter()
+        .filter(|descriptor| descriptor.name == "Data");
+    let descriptor = named.next()?;
+    if named.next().is_some() {
+        return None;
+    }
+    let stream = reconstruct_logical_stream(data, descriptor, outer.inner);
+    (!stream.is_empty()).then_some(stream)
 }
 
 /// Decode model-container declarations whose UUIDs select named outer streams.
