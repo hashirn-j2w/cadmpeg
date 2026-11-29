@@ -31,6 +31,9 @@ default = [
   "alibre",
   "usd",
   "onshape",
+  "gltf",
+  "obj",
+  "stl",
 ]
 fcstd = ["dep:cadmpeg-codec-freecad"]
 f3d = ["dep:cadmpeg-codec-f3d"]
@@ -50,6 +53,9 @@ edrawings = ["dep:cadmpeg-codec-edrawings"]
 alibre = ["dep:cadmpeg-codec-alibre"]
 onshape = ["dep:cadmpeg-codec-onshape", "step"]
 usd = ["dep:cadmpeg-codec-usd"]
+gltf = ["dep:cadmpeg-codec-mesh"]
+obj = ["dep:cadmpeg-codec-mesh"]
+stl = ["dep:cadmpeg-codec-mesh"]
 
 [dependencies]
 cadmpeg-core.workspace = true
@@ -75,6 +81,7 @@ cadmpeg-codec-edrawings = { workspace = true, optional = true }
 cadmpeg-codec-alibre = { workspace = true, optional = true }
 cadmpeg-codec-onshape = { workspace = true, optional = true }
 cadmpeg-codec-usd = { workspace = true, optional = true }
+cadmpeg-codec-mesh = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true
 # The dialect registries are embedded with `include_str!` and parsed on first

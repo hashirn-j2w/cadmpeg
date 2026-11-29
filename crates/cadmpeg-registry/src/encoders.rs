@@ -72,7 +72,7 @@ mod tests {
         for format in Format::all() {
             let encoder = build_encoder(format);
             let expected = match encoder.id().as_str() {
-                "step" | "iges" | "rhino" => DecodeDepth::Geometry,
+                "step" | "iges" | "rhino" | "gltf" | "obj" | "stl" => DecodeDepth::Geometry,
                 "cadir" | "f3d" | "sldprt" | "fcstd" | "usd" => DecodeDepth::Full,
                 other => panic!("{other}: no pinned decode request"),
             };
