@@ -736,23 +736,37 @@ impl<'a> Restatement<'a> {
         self.settle(index, closure, record)
     }
 
-    /// Restate a line pcurve `<operand> <control> <lane>` (§6.4) as the
-    /// `b5 03 18` mode-`01` line `81 surface 01 <u> <v> <du> <dv> <t0> <t1>`.
-    fn line_pcurve(&mut self, index: usize, surface: usize) -> Option<(u8, u8, Vec<u8>)> {
+    /// Read the `b5 03 18` line form `<support> <mode> <fields>` whose support
+    /// reference names `surface`.
+    fn referenced_line(&self, index: usize, surface: usize) -> Option<[f64; 6]> {
         let payload = self.payload(index)?;
         let mut at = 0;
-        compact_int(payload, &mut at)?;
-        let control = *payload.get(at)?;
-        let lane = crate::wire::bytes::finite_f64_lane(payload.get(at + 1..)?)?
-            .into_iter()
-            .map(FiniteReal::get)
-            .collect::<Vec<_>>();
-        let [u, v, du, dv, t0, t1] = line_chart(control, &lane)?;
+        (self.references(index, payload, &mut at, 1)?[..] == [surface]).then_some(())?;
+        referenced_line_chart(payload.get(at..)?)
+    }
+
+    /// Restate a line pcurve `<support> <mode> <fields>` or `<operand>
+    /// <control> <lane>` (§6.4) as the `b5 03 18` mode-`01` line `81 surface 01 <u> <v> <du> <dv> <t0> <t1>`.
+    fn line_pcurve(&mut self, index: usize, surface: usize) -> Option<(u8, u8, Vec<u8>)> {
+        let payload = self.payload(index)?;
+        let [u, v, du, dv, t0, t1] = if let Some(chart) = self.referenced_line(index, surface) {
+            chart
+        } else {
+            let mut at = 0;
+            compact_int(payload, &mut at)?;
+            let control = *payload.get(at)?;
+            let lane = crate::wire::bytes::finite_f64_lane(payload.get(at + 1..)?)?
+                .into_iter()
+                .map(FiniteReal::get)
+                .collect::<Vec<_>>();
+            let chart = line_chart(control, &lane)?;
+            if matches!(control, 0x40 | 0x48 | 0x80 | 0x88) {
+                self.implied_directions.insert(index);
+            }
+            chart
+        };
         (t0 < t1).then_some(())?;
         self.intervals.insert(index, [t0, t1]);
-        if matches!(control, 0x40 | 0x48 | 0x80 | 0x88) {
-            self.implied_directions.insert(index);
-        }
         self.uv_curves.insert(
             index,
             UvCurve::Line {
@@ -819,7 +833,7 @@ impl<'a> Restatement<'a> {
 
     /// Restates a class-`21` pcurve. A single clamped span becomes a `b5 03
     /// 21` record; several spans decode into `jet_pcurves` behind an `a8 03
-    /// 20` placeholder.
+    /// 20` placeholder, with occurrence stations on `[0, span]`.
     fn bezier_pcurve(&mut self, index: usize, surface: usize) -> Option<(u8, u8, Vec<u8>)> {
         (self.pcurve_support(index)? == surface).then_some(())?;
         let payload = self.payload(index)?;
@@ -831,10 +845,10 @@ impl<'a> Restatement<'a> {
         let first = spline.poles.first()?.get();
         let last = spline.poles.last()?.get();
         self.intervals.insert(index, [0.0, span.get()]);
-        self.uv_curves
-            .insert(index, UvCurve::Sites(vec![(k0, first), (k1, last)]));
         let degree = spline.degree;
         if spline.knots.len() == 2 {
+            self.uv_curves
+                .insert(index, UvCurve::Sites(vec![(k0, first), (k1, last)]));
             let mut out = vec![0x81];
             push_ref(&mut out, object_id(surface)?)?;
             out.push(0x01);
@@ -857,6 +871,10 @@ impl<'a> Restatement<'a> {
             spline.poles,
             PositiveReal::new(span.get())?,
         )?;
+        self.uv_curves.insert(
+            index,
+            UvCurve::Sites(vec![(0.0, first), (span.get(), last)]),
+        );
         self.jet_pcurves.insert(object, pcurve);
         Some((A8, 0x20, payload.to_vec()))
     }
@@ -1017,6 +1035,23 @@ fn masked_components(
 fn push_f64s(out: &mut Vec<u8>, values: &[f64]) {
     for value in values {
         out.extend_from_slice(&value.to_le_bytes());
+    }
+}
+
+/// Read `<mode> <fields>` of a `b5 03 18` line as `[u, v, du, dv, t0, t1]`.
+/// Mode `01` stores the chart, mode `05` `<u> <t0> <t1>` runs along V, and
+/// mode `09` `<v> <t0> <t1>` runs along U.
+fn referenced_line_chart(fields: &[u8]) -> Option<[f64; 6]> {
+    let (&mode, lane) = fields.split_first()?;
+    let lane = crate::wire::bytes::finite_f64_lane(lane)?
+        .into_iter()
+        .map(FiniteReal::get)
+        .collect::<Vec<_>>();
+    match (mode, &lane[..]) {
+        (0x01, &[u, v, du, dv, t0, t1]) if du != 0.0 || dv != 0.0 => Some([u, v, du, dv, t0, t1]),
+        (0x05, &[u, t0, t1]) => Some([u, 0.0, 0.0, 1.0, t0, t1]),
+        (0x09, &[v, t0, t1]) => Some([0.0, v, 1.0, 0.0, t0, t1]),
+        _ => None,
     }
 }
 
