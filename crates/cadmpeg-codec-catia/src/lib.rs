@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Reads CATIA V5 `.CATPart` files into [`cadmpeg_ir::CadIr`].
+//! Reads CATIA V5 `.CATPart` and `.CATProduct` files into
+//! [`cadmpeg_ir::CadIr`].
 //!
 //! [`CatiaCodec`] is the normal public decode API. A hidden `fuzz` module
 //! exposes `()`-returning parser wrappers. It implements the shared
@@ -14,6 +15,10 @@
 //!
 //! Recognized storage families transfer typed geometry, topology, design
 //! records, and presentation data when their source relations are complete.
+//! A product document transfers as an assembly: one occurrence for each
+//! instance, with its name and placement. A sibling file that holds the
+//! product container of an instance is located by the container identifier,
+//! and a sibling product document is read as a component file.
 //!
 //! # Decode a part
 //!

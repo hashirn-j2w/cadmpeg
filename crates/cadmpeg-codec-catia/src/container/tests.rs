@@ -121,6 +121,7 @@ fn nested_fbb_spine_precedes_a_coherent_e5_stream() {
             scan.main_data_stream(),
             &scan.census,
             true,
+            false,
         ))
         .expect("identify the container variant"),
         Variant::StandardNested
@@ -135,7 +136,8 @@ fn coherent_e5_stream_overrides_zero_entity_markers() {
     };
     assert_eq!(
         crate::test_support::with_service_context(|ctx| identify_variant(
-            ctx, None, None, None, &census, true
+            ctx, None, None, None, &census, true,
+            false,
         ))
         .expect("identify the container variant"),
         Variant::E5Stream
@@ -169,7 +171,8 @@ fn coherent_e5_stream_overrides_an_inner_body_without_brep_streams() {
             None,
             None,
             &Census::default(),
-            true
+            true,
+            false,
         ))
         .expect("identify the container variant"),
         Variant::E5Stream
@@ -207,7 +210,8 @@ fn fbb_only_grammar_wins_when_its_delimiter_is_shared_with_standard() {
             Some(&brep),
             Some(&brep),
             &census,
-            false
+            false,
+            false,
         ))
         .expect("identify the container variant"),
         Variant::FbbOnly
@@ -246,7 +250,8 @@ fn unadmitted_fbb_region_is_unknown_even_with_delimiter_markers() {
             Some(&brep),
             Some(&brep),
             &census,
-            false
+            false,
+            false,
         ))
         .expect("identify the container variant"),
         Variant::Unknown
@@ -266,6 +271,7 @@ fn unadmitted_fbb_region_is_unknown_even_with_delimiter_markers() {
                 Some(&no_vertex_brep),
                 &no_vertex_census,
                 coherent_e5,
+                false,
             ))
             .expect("service resource budget"),
             Variant::Unknown
@@ -293,7 +299,8 @@ fn coherent_e5_stream_precedes_a_partial_fbb_spine() {
             Some(&brep),
             Some(&brep),
             &census,
-            true
+            true,
+            false,
         ))
         .expect("identify the container variant"),
         Variant::E5Stream

@@ -806,7 +806,7 @@ witness = "code:crates/cadmpeg-codec-sldprt/src/dialect.rs"
 # `complete = false`: the CATIA V5 storage-family space is not published.
 [format.catia]
 complete = false
-aliases = ["catpart"]
+aliases = ["catpart", "catproduct"]
 
 [[dialect]]
 # `Variant::StandardNested` (variant.rs:16), selected when
@@ -868,6 +868,16 @@ title = "CATIA V5 inner body without a BREP directory"
 discriminants = { inner_v5_cfv2 = "present", brep_streams = "absent", coherent_e5 = "false" }
 seam = "the body occupies the contiguous region before the directory instead of a catalogued stream"
 witness = "corpus:crates/cadmpeg-codec-catia/tests/golden/fixtures/inner_no_directory_b2_cylinder.catpart"
+
+[[dialect]]
+# `Variant::ProductStructure`, the `(None, _)` arm of `identify_variant` with
+# no `a9 03` record and an outer `Data` stream that declares `CATProdCont`
+# and no `CATPrtCont` (`declares_product_without_part`).
+id = "catia:product-structure"
+title = "CATIA V5 product document"
+discriminants = { inner_v5_cfv2 = "absent", coherent_e5 = "false", a9_03_records = "0", data_declarations = "CATProdCont without CATPrtCont" }
+seam = "the product container's object graph holds the root product, its instances, their placements, and document links by container identifier; the file holds no B-rep"
+witness = "corpus:crates/cadmpeg-codec-catia/tests/golden/fixtures/product_structure.catpart"
 
 [[dialect]]
 id = "catia:unknown"
