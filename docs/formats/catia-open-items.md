@@ -579,3 +579,13 @@ different, independently constrained orientation route.
 **Conflict.** The extended controls previously failed the row-prefix gate. No decoded rational NURBS surface validates these extended readings.
 
 **Note.** The legacy symmetric and flat-grid forms retain their established readings.
+
+### PP-01. Packed pole residuals wider than the six-bit length
+
+**Question.** Which bit-stream production stores a packed class-`34` pole residual whose magnitude needs more than the six-bit length admits?
+
+**Known.** `catia.md` §6.1 "Packed pole form" defines the residual as a six-bit length, a sign bit, and the magnitude bits below an implicit leading one. A block read with that grammar ends in its last `u64le` word with zero bits after the last residual. A second population of blocks has the same axis headers, block length field, stored row and column poles, and `36 03` tail, and does not close: `3·(nu−1)·(nv−1)` residuals read with the six-bit grammar end before the last word or run past the block. The stored poles of half of those blocks have one coordinate axis with both signs, so one predicted pattern and its pole differ by about `2^63`. Blocks that close have lengths of at most 47 bits.
+
+**Need.** Save a surface whose stored poles cross zero on one axis and a copy translated so that every coordinate is positive. Compare the two bit streams at the first residual that differs in length.
+
+**Note.** The decoder reads the six-bit grammar and transfers no geometry for a block that does not close.

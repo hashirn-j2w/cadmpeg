@@ -637,6 +637,26 @@ The pole grid and its increasing knot vectors define the carrier chart.
 
 The 6-byte `b2 03 2e 01 05 05` record following an `a5 03 34` core is a standalone object.
 
+#### Packed pole form
+
+An A-family or B-family class-`34` frame whose array marker is `04` stores a packed pole block. The marker follows the degree and distinct-knot count of each axis. Its payload is:
+
+```text
+axis    := <degree:4n+1> <K:4n+1> 04 <knot:f64le>{K} 01
+payload := axis(U) axis(V) <block_len:u32le> <block:block_len B> <tail>
+tail    := 36 <flags:u8> [<spans_u:4n+1>] [<spans_v:4n+1>] <last_span_u:f64le> <last_span_v:f64le> [<weight:f64le>{nu*nv}]
+```
+
+The distinct knots are finite and strictly increasing. The multiplicity policy and the pole counts `nu` and `nv` are those of the unpacked form above. Tail flag bit `02` is set. Bit `01` selects a polynomial surface; a clear bit `01` stores `nu*nv` nonzero weights after the two scalars. Bit `20` stores the U span count `K_U-1` and bit `40` stores the V span count `K_V-1`, in that order, before the scalars. The two scalars are the lengths of the last knot span on each axis. The weights and the poles use one order: U index outer, V index inner.
+
+The block starts with `nu+nv-1` poles as `3×f64le`: the `nv` poles of U index zero, then the poles of V index zero for U indices `1..nu-1`. A bit stream fills the rest of the block. It is a sequence of `u64le` words read from the most significant bit of each word. The stream stores the remaining poles in order of U index, then V index, then coordinate X, Y, Z. Each coordinate is one residual:
+
+```text
+residual := <length:6 bits> [<sign:1 bit> <low:(length-1) bits>]
+```
+
+Length zero is residual zero. For a nonzero length, the magnitude is `2^(length-1) + low` and sign one negates it. Let `B(i,j)` be the IEEE-754 binary64 pattern of one coordinate of pole `(i,j)` as a 64-bit integer. Then `B(i,j) = B(i-1,j) + B(i,j-1) - B(i-1,j-1) + residual` modulo `2^64`. The stream ends in the last word of the block and every bit after the last residual is zero.
+
 A class-`2e` sheet surface wrapper contains one allocation reference to a
 class-`34` tensor surface. The wrapper uses the referenced chart unchanged.
 

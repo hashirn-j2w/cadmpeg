@@ -1809,10 +1809,7 @@ fn a5_surfaces_in_scope(
 ) -> Result<Vec<FreeformSurface>, CodecError> {
     let mut surfaces = Vec::new();
 
-    for record in records
-        .iter()
-        .filter(|record| record.family() == ConsolidatedFamily::A && record.class() == 0x34)
-    {
+    for record in records.iter().filter(|record| record.class() == 0x34) {
         let (Some(payload), Some(end)) = (record.payload(), record.range()) else {
             continue;
         };
@@ -1822,9 +1819,14 @@ fn a5_surfaces_in_scope(
             end: end.end,
             header_token: record.header_token(),
         };
-        if let Some(surface) = a5_surface(data, frame, refusal, owned)? {
-            surfaces.push(surface);
-        }
+        let surface = if data.get(payload.start + 2) == Some(&packed_surface::ARRAY_MARKER) {
+            packed_surface::surface(data, frame, refusal)?
+        } else if record.family() == ConsolidatedFamily::A {
+            a5_surface(data, frame, refusal, owned)?
+        } else {
+            None
+        };
+        surfaces.extend(surface);
     }
     Ok(surfaces)
 }
@@ -2491,6 +2493,8 @@ fn a5_weights(
         inferred,
     })
 }
+
+mod packed_surface;
 
 #[cfg(test)]
 mod tests;
