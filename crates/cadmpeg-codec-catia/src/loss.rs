@@ -82,6 +82,8 @@ pub(crate) enum CatiaLossCode {
     GeometrySurfaceWeightsInferred,
     /// A model-space curve supplies a bounded plane projection.
     GeometryPlanePcurveProjected,
+    /// A consolidated axis line takes an implied direction sign.
+    GeometryLineDirectionInferred,
     /// A witnessed conic branch exceeds the incident face bounds.
     GeometryConicBranchBoundsInferred,
     /// A sheet face uses a fitted surface carrier.
@@ -256,6 +258,7 @@ impl CatiaLossCode {
             Self::GeometryPlaneBoundsNotTransferred => "geometry.plane-bounds-not-transferred",
             Self::GeometrySurfaceWeightsInferred => "geometry.surface-weights-inferred",
             Self::GeometryPlanePcurveProjected => "geometry.plane-pcurve-projected",
+            Self::GeometryLineDirectionInferred => "geometry.line-direction-inferred",
             Self::GeometrySheetSurfaceFitted => "geometry.sheet-surface-fitted",
             Self::GeometryRollingBallRailsAdjusted => "geometry.rolling-ball-rails-adjusted",
             Self::GeometryUnresolvedCarriers => "geometry.unresolved-carriers",
@@ -376,6 +379,7 @@ impl CatiaLossCode {
             | Self::TopologySheetComponentsInferred
             | Self::HistoryParameterLiteralAssumed => LossTaxonomy::DecodeDiagnostic,
             Self::GeometryCarrierSummary => LossTaxonomy::CarrierSummary,
+            Self::GeometryLineDirectionInferred => LossTaxonomy::CarrierAxisInferred,
             Self::GeometryRollingSheetExtended
             | Self::GeometryParameterMapAccuracyInferred
             | Self::GeometrySurfaceWeightsInferred
@@ -505,6 +509,7 @@ mod tests {
                 "geometry.plane-bounds-not-transferred",
                 "geometry.surface-weights-inferred",
                 "geometry.plane-pcurve-projected",
+                "geometry.line-direction-inferred",
                 "geometry.conic-branch-bounds-inferred",
                 "geometry.sheet-surface-fitted",
                 "geometry.rolling-ball-rails-adjusted",

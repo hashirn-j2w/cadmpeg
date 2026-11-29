@@ -927,6 +927,41 @@ pub(in crate::families) fn parse_from_records(
             class21_candidates,
             object_stream_pcurve_candidates,
             by_id: &by_id,
+            nurbs_surfaces: None,
+        },
+    )
+}
+
+/// Resolve the graph of records restated from another storage family.
+///
+/// `nurbs_surfaces` supplies the decoded carrier of each restated `a8 03 34`
+/// record; its payload keeps the source grammar.
+pub(in crate::families) fn parse_from_restated_records(
+    ctx: &DecodeContext<'_>,
+    records: &[B5Record],
+    nurbs_surfaces: &BTreeMap<u32, cadmpeg_ir::geometry::nurbs::NurbsSurface>,
+    budget: Option<&WorkBudget>,
+    refusal: &mut crate::nurbs::LaneRefusals,
+) -> Result<Option<B5Graph>, CodecError> {
+    let mut by_id = HashMap::new();
+    for record in records {
+        by_id.insert(record.object_id, record);
+    }
+    if records.is_empty() || by_id.len() != records.len() {
+        return Ok(None);
+    }
+    parse_from_records_with_class21(
+        ctx,
+        &[],
+        (records, &[]),
+        true,
+        budget,
+        refusal,
+        PreparedB5Graph {
+            class21_candidates: Vec::new(),
+            object_stream_pcurve_candidates: Vec::new(),
+            by_id: &by_id,
+            nurbs_surfaces: Some(nurbs_surfaces),
         },
     )
 }
@@ -935,6 +970,7 @@ struct PreparedB5Graph<'a, 'b> {
     class21_candidates: Vec<B5Pcurve>,
     object_stream_pcurve_candidates: Vec<B5Pcurve>,
     by_id: &'a HashMap<u32, &'b B5Record>,
+    nurbs_surfaces: Option<&'a BTreeMap<u32, cadmpeg_ir::geometry::nurbs::NurbsSurface>>,
 }
 
 fn parse_from_records_with_class21(
@@ -950,6 +986,7 @@ fn parse_from_records_with_class21(
         class21_candidates,
         object_stream_pcurve_candidates: object_stream_candidates,
         by_id,
+        nurbs_surfaces,
     } = prepared;
     let mut object_stream_pcurve_candidates = BTreeMap::new();
     let mut conflicting_object_stream_pcurves = HashSet::new();
@@ -1004,6 +1041,9 @@ fn parse_from_records_with_class21(
         if let Some(surface) = surface_node(record, a8_headers.get(&record.object_id)) {
             surfaces.insert(record.object_id, surface);
         }
+    }
+    for (&object_id, surface) in nurbs_surfaces.into_iter().flatten() {
+        surfaces.insert(object_id, B5Surface::Nurbs(surface.clone()));
     }
     let mut conflicting_surfaces = HashSet::new();
     for surface_id in topology_surface_references(records) {
@@ -4956,7 +4996,7 @@ fn parse_pcurve(record: &B5Record) -> Option<B5Pcurve> {
     }
     position += 1;
     let degree = wire::tokens::compact_uint(&record.payload, &mut position)?;
-    if !matches!(degree, 1 | 2 | 5)
+    if !matches!(degree, 1 | 2 | 3 | 5)
         || record.payload.get(position..position + 2) != Some(&[0x01, 0x01])
     {
         return None;

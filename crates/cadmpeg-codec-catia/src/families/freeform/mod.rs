@@ -390,6 +390,27 @@ pub(super) fn try_decode_freeform_surfaces(
             Ok(graph) => graph,
             Err(error) => return Some(Err(error)),
         };
+        let mut consolidated_tree_counts = None;
+        let mut implied_line_directions = Vec::new();
+        if b5_graph.is_none() {
+            let tree = admitted!(crate::families::consolidated::object_tree::object_tree(
+                &scan.data,
+                &consolidated_records,
+                refusal,
+            ));
+            let budget = cadmpeg_core::decode::WorkBudget::new(
+                crate::families::b5::graph::MAX_OBJECT_STREAM_SELECTION_WORK,
+            );
+            b5_graph = admitted!(crate::families::b5::graph::parse_from_restated_records(
+                ctx,
+                &tree.records,
+                &tree.nurbs_surfaces,
+                Some(&budget),
+                refusal,
+            ));
+            consolidated_tree_counts = (tree.source_faces != 0).then(|| tree.counts());
+            implied_line_directions = tree.implied_line_directions;
+        }
         let face_terminal_controls = b5_graph.as_ref().map(|graph| {
             graph.faces.iter().fold([0usize; 3], |mut counts, face| {
                 match face.terminal_control {
@@ -559,6 +580,7 @@ pub(super) fn try_decode_freeform_surfaces(
                 .sum::<usize>()
                     == 2;
         if no_a8_jets
+            && b5_graph.is_none()
             && b2_nurbs_curves.is_empty()
             && a5_nurbs_curves.is_empty()
             && b2_spatial_circles.is_empty()
@@ -877,6 +899,14 @@ pub(super) fn try_decode_freeform_surfaces(
         };
         let mut losses = Vec::new();
         let mut given_up = Vec::new();
+        if topology_transferred && !implied_line_directions.is_empty() {
+            losses.push(CatiaLossCode::GeometryLineDirectionInferred.note(format!(
+                "Restated consolidated axis lines store no direction sign and take the \
+                 negative axis direction. Lines, by object id ({}): {}.",
+                implied_line_directions.len(),
+                identity_statement(&implied_line_directions)
+            )));
+        }
         if !wire_topology_transferred {
             if topology_transferred {
                 losses.push((CatiaLossCode::TopologyB5GaugeSubstituted).note(format!(
@@ -1029,6 +1059,20 @@ pub(super) fn try_decode_freeform_surfaces(
                 crate::coverage::TYPED_UNRESOLVED_OBJECT_STREAM_FACE_COUNT,
                 unresolved,
             );
+        }
+        if let Some(counts) = consolidated_tree_counts {
+            for (key, count) in [
+                crate::coverage::CONSOLIDATED_TREE_FACE_COUNT,
+                crate::coverage::CONSOLIDATED_TREE_RESTATED_FACE_COUNT,
+                crate::coverage::CONSOLIDATED_TREE_UNSUPPORTED_SURFACE_COUNT,
+                crate::coverage::CONSOLIDATED_TREE_UNSUPPORTED_PCURVE_COUNT,
+                crate::coverage::CONSOLIDATED_TREE_UNSUPPORTED_TOPOLOGY_COUNT,
+            ]
+            .into_iter()
+            .zip(counts)
+            {
+                coverage.record(key, count);
+            }
         }
         if typed_multi_surface_face_count != 0 {
             coverage.record(

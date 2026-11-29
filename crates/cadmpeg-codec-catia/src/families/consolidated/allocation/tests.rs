@@ -129,3 +129,39 @@ fn allocation_invalid_compact_headers_preserve_the_known_prefix() {
     }
     assert_eq!(journal.resolve_owned_child(0, 0), Some(&records[1]));
 }
+
+#[test]
+fn allocation_references_select_target_ends() {
+    use crate::wire::bytes::AllocationReferenceEncoding as Form;
+    // Slots 1, 3, 1: ends at 1, 4, 5.
+    let data = [frame(0x5d, 1), frame(0x05, 3), frame(0x06, 1)].concat();
+    let records = consolidated_records(&data);
+    let journal = AllocationJournal::new(&records);
+    let reference = |value, encoding| crate::wire::bytes::AllocationReference { value, encoding };
+    // Forward value v selects the frame ending at origin end + v + 1.
+    assert_eq!(
+        journal.resolve_reference(0, reference(2, Form::OwnedChild)),
+        Some(1)
+    );
+    assert_eq!(
+        journal.resolve_reference(0, reference(3, Form::TaggedU8)),
+        Some(2)
+    );
+    assert_eq!(
+        journal.resolve_reference(0, reference(0, Form::OwnedChild)),
+        None
+    );
+    // Backward value v selects the frame ending at origin end - v.
+    assert_eq!(
+        journal.resolve_reference(2, reference(1, Form::BackwardDistance)),
+        Some(1)
+    );
+    assert_eq!(
+        journal.resolve_reference(2, reference(4, Form::WidthCoded)),
+        Some(0)
+    );
+    assert_eq!(
+        journal.resolve_reference(2, reference(1, Form::Selector2)),
+        None
+    );
+}

@@ -564,7 +564,7 @@ pub(crate) struct ConsolidatedFrame {
 }
 
 /// Width-coded consolidated record family.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum ConsolidatedFamily {
     /// U32-length A family (`a5/a6/a7`).
     A,

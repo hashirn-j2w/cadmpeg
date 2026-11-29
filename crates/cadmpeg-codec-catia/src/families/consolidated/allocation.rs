@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::wire::bytes::{AllocationReference, AllocationReferenceEncoding};
 use crate::wire::records::{records_are_contiguous, ConsolidatedRecord, WidthCodedToken};
 
 #[derive(Debug, Clone, Copy)]
@@ -149,6 +150,36 @@ impl<'a> AllocationJournal<'a> {
             .checked_add(1)?
             .checked_add(usize::try_from(ordinal).ok()?)?;
         self.record_in_scope(origin, target)
+    }
+
+    /// Index of the frame selected by `reference` from the frame at `origin`.
+    ///
+    /// A backward form (`4n+1`, width-coded) selects the frame whose
+    /// allocation end lies `value` before the origin's end. A forward form
+    /// (`4n+3`, tagged) selects the frame whose allocation end lies
+    /// `value + 1` after the origin's end. A Selector2 value is a literal and
+    /// selects no frame.
+    pub(crate) fn resolve_reference(
+        &self,
+        origin: usize,
+        reference: AllocationReference,
+    ) -> Option<usize> {
+        let end = self.address(origin)?;
+        let value = u64::from(reference.value);
+        let target = match reference.encoding {
+            AllocationReferenceEncoding::BackwardDistance
+            | AllocationReferenceEncoding::WidthCoded => end.checked_sub(value)?,
+            AllocationReferenceEncoding::OwnedChild
+            | AllocationReferenceEncoding::TaggedU8
+            | AllocationReferenceEncoding::TaggedU16
+            | AllocationReferenceEncoding::TaggedU24 => end.checked_add(value)?.checked_add(1)?,
+            AllocationReferenceEncoding::Selector2 => return None,
+        };
+        let location = self.locations.get(origin)?;
+        match self.targets.get(&(location.scope, target))? {
+            AddressTarget::Unique(index) => Some(*index),
+            AddressTarget::Ambiguous => None,
+        }
     }
 
     fn record_in_scope(&self, origin: usize, target: usize) -> Option<&'a ConsolidatedRecord> {
