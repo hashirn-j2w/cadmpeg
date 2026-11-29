@@ -34,6 +34,7 @@ const GLB_HEADER: usize = 12;
 const CHUNK_HEADER: usize = 8;
 /// Largest buffer this writer fills, so that the binary chunk length stays
 /// within its `u32` field.
+// resource-cap: MAX_BUFFER = N
 const MAX_BUFFER: usize = 1 << 31;
 /// `bufferView.target` of vertex attributes and of indices.
 const ARRAY_BUFFER: u32 = 34_962;

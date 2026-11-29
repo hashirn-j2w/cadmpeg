@@ -55,8 +55,10 @@ const FIRST_DECLARATIONS_PEEK: u32 = 1 << 11;
 /// read holds no product container declaration.
 const DECLARATION_PEEK: u32 = 1 << 16;
 /// Largest directory read from a sibling document.
+// resource-cap: MAX_SIBLING_DIRECTORY = 2
 const MAX_SIBLING_DIRECTORY: u32 = 4 << 20;
 /// Deepest chain of product documents that open one another.
+// resource-cap: MAX_DOCUMENT_DEPTH = 2
 const MAX_DOCUMENT_DEPTH: usize = 32;
 const DOCUMENT_EXTENSIONS: [&str; 2] = ["CATPart", "CATProduct"];
 const PRODUCT_EXTENSION: &str = "CATProduct";
