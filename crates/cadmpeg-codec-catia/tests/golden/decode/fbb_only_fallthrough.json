@@ -728,6 +728,18 @@
         },
         "message": "record catia:standard:face#1 given up: catia/topology.boundary-graph-not-emitted: the curve support table is absent or empty; dropped=[]",
         "severity": "warning"
+      },
+      {
+        "code": {
+          "kind": "namespaced",
+          "value": {
+            "code": "source.route-fell-through",
+            "kind": "decode_diagnostic",
+            "namespace": "catia"
+          }
+        },
+        "message": "the standard route transferred no B-rep face, so the decode tried the freeform route",
+        "severity": "warning"
       }
     ],
     "notes": [

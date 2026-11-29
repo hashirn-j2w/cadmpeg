@@ -64,11 +64,12 @@ fn restated_analytic_faces_transfer_as_one_complete_graph() {
         &ctx,
         &tree.records,
         &tree.nurbs_surfaces,
+        &tree.jet_pcurves,
         None,
         &mut refusal,
     )
     .expect("graph")
     .expect("a restated graph");
-    assert!(graph.complete);
-    assert_eq!(graph.faces.len(), faces);
+    assert!(graph.0.complete);
+    assert_eq!(graph.0.faces.len() + graph.1.len(), faces);
 }

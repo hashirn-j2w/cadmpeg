@@ -392,6 +392,7 @@ pub(super) fn try_decode_freeform_surfaces(
         };
         let mut consolidated_tree_counts = None;
         let mut implied_line_directions = Vec::new();
+        let mut withheld_consolidated_faces = Vec::new();
         if b5_graph.is_none() {
             let tree = admitted!(crate::families::consolidated::object_tree::object_tree(
                 &scan.data,
@@ -401,14 +402,21 @@ pub(super) fn try_decode_freeform_surfaces(
             let budget = cadmpeg_core::decode::WorkBudget::new(
                 crate::families::b5::graph::MAX_OBJECT_STREAM_SELECTION_WORK,
             );
-            b5_graph = admitted!(crate::families::b5::graph::parse_from_restated_records(
+            consolidated_tree_counts = (tree.source_faces != 0).then(|| tree.counts());
+            let restated = admitted!(crate::families::b5::graph::parse_from_restated_records(
                 ctx,
                 &tree.records,
                 &tree.nurbs_surfaces,
+                &tree.jet_pcurves,
                 Some(&budget),
                 refusal,
             ));
-            consolidated_tree_counts = (tree.source_faces != 0).then(|| tree.counts());
+            if let Some((graph, withheld)) = restated {
+                withheld_consolidated_faces = tree.unrestated_faces;
+                withheld_consolidated_faces.extend(withheld);
+                withheld_consolidated_faces.sort_unstable();
+                b5_graph = Some(graph);
+            }
             implied_line_directions = tree.implied_line_directions;
         }
         let face_terminal_controls = b5_graph.as_ref().map(|graph| {
@@ -899,6 +907,16 @@ pub(super) fn try_decode_freeform_surfaces(
         };
         let mut losses = Vec::new();
         let mut given_up = Vec::new();
+        if topology_transferred && !withheld_consolidated_faces.is_empty() {
+            losses.push(CatiaLossCode::TopologyConsolidatedFacesWithheld.note(format!(
+                "The transferred B-rep holds the restated consolidated faces whose loops \
+                 close. The other consolidated face frames have no supported production or \
+                 an unclosed loop, and their topology remains native. Withheld b-family 5f \
+                 face frames, by object id ({}): {}.",
+                withheld_consolidated_faces.len(),
+                identity_statement(&withheld_consolidated_faces)
+            )));
+        }
         if topology_transferred && !implied_line_directions.is_empty() {
             losses.push(CatiaLossCode::GeometryLineDirectionInferred.note(format!(
                 "Restated consolidated axis lines store no direction sign and take the \

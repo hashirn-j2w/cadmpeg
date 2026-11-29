@@ -13,7 +13,7 @@ use cadmpeg_core::CodecError;
 use cadmpeg_ir::geometry::nurbs::NurbsSurface;
 
 use crate::families::a5a8::records::a5_surfaces_from_records;
-use crate::families::b5::graph::B5Record;
+use crate::families::b5::graph::{restated_jet_pcurve, B5Pcurve, B5Record};
 use crate::families::consolidated::allocation::AllocationJournal;
 use crate::wire::bytes::{
     allocation_reference, compact_int, f64_le, u32_le_24, AllocationReference,
@@ -34,8 +34,12 @@ pub(in crate::families) struct ObjectTree {
     pub(in crate::families) records: Vec<B5Record>,
     /// Decoded NURBS carriers keyed by object id.
     pub(in crate::families) nurbs_surfaces: BTreeMap<u32, NurbsSurface>,
+    /// Decoded class-`20` UV jet pcurves keyed by object id.
+    pub(in crate::families) jet_pcurves: BTreeMap<u32, B5Pcurve>,
     /// Consolidated face frames.
     pub(in crate::families) source_faces: usize,
+    /// Object ids of the face frames that are not restated.
+    pub(in crate::families) unrestated_faces: Vec<u32>,
     /// First unsupported production of each face that is not restated,
     /// keyed by consolidated family and class.
     pub(in crate::families) unsupported: BTreeMap<(ConsolidatedFamily, u8), usize>,
@@ -61,6 +65,7 @@ pub(in crate::families) fn object_tree(
         nurbs_by_offset: nurbs,
         restated: HashMap::new(),
         nurbs_surfaces: BTreeMap::new(),
+        jet_pcurves: BTreeMap::new(),
         unsupported: BTreeMap::new(),
         failure_recorded: false,
         supports: HashMap::new(),
@@ -69,6 +74,7 @@ pub(in crate::families) fn object_tree(
     };
     tree.supports = tree.pcurve_supports();
     let mut source_faces = 0;
+    let mut unrestated_faces = Vec::new();
     for (index, record) in records.iter().enumerate() {
         if record.family() != ConsolidatedFamily::B || record.class() != 0x5f {
             continue;
@@ -80,6 +86,7 @@ pub(in crate::families) fn object_tree(
             for index in closure {
                 tree.restated.remove(&index);
             }
+            unrestated_faces.extend(object_id(index));
         }
     }
     let mut restated = tree.restated.into_iter().collect::<Vec<_>>();
@@ -94,6 +101,8 @@ pub(in crate::families) fn object_tree(
         .collect::<HashSet<_>>();
     let mut nurbs_surfaces = tree.nurbs_surfaces;
     nurbs_surfaces.retain(|object_id, _| live.contains(object_id));
+    let mut jet_pcurves = tree.jet_pcurves;
+    jet_pcurves.retain(|object_id, _| live.contains(object_id));
     let mut implied_line_directions = tree
         .implied_directions
         .into_iter()
@@ -104,7 +113,9 @@ pub(in crate::families) fn object_tree(
     Ok(ObjectTree {
         records,
         nurbs_surfaces,
+        jet_pcurves,
         source_faces,
+        unrestated_faces,
         unsupported: tree.unsupported,
         implied_line_directions,
     })
@@ -148,6 +159,7 @@ struct Restatement<'a> {
     /// closure has no supported production.
     restated: HashMap<usize, Option<B5Record>>,
     nurbs_surfaces: BTreeMap<u32, NurbsSurface>,
+    jet_pcurves: BTreeMap<u32, B5Pcurve>,
     unsupported: BTreeMap<(ConsolidatedFamily, u8), usize>,
     /// Loop surface of each pcurve that every naming loop agrees on.
     supports: HashMap<usize, usize>,
@@ -554,7 +566,7 @@ impl<'a> Restatement<'a> {
     fn curve(&mut self, index: usize, closure: &mut Vec<usize>) -> Option<()> {
         match self.class(index)? {
             (_, 0x24 | 0x25) => self.wrapper(index, closure),
-            (ConsolidatedFamily::B, 0x18 | 0x21) => {
+            (ConsolidatedFamily::B, 0x18 | 0x21) | (_, 0x20) => {
                 if let Some(restated) = self.visited(index) {
                     return restated.then_some(());
                 }
@@ -635,6 +647,7 @@ impl<'a> Restatement<'a> {
         let record = match self.class(index)? {
             (ConsolidatedFamily::B, 0x21) => self.bezier_pcurve(index, surface),
             (ConsolidatedFamily::B, 0x18) => self.line_pcurve(index, surface),
+            (_, 0x20) => self.jet_pcurve(index, surface),
             _ => None,
         };
         self.settle(index, closure, record)
@@ -662,6 +675,25 @@ impl<'a> Restatement<'a> {
         out.push(0x01);
         push_f64s(&mut out, &[u, v, du, dv, t0, t1]);
         Some((B5, 0x18, out))
+    }
+
+    /// Restate a class-`20` UV jet on a NURBS support as an `a8 03 20`
+    /// record whose decoded pcurve is kept beside it.
+    fn jet_pcurve(&mut self, index: usize, surface: usize) -> Option<(u8, u8, Vec<u8>)> {
+        matches!(self.class(surface)?, (_, 0x34)).then_some(())?;
+        let record = self.records.get(index)?;
+        let jet = crate::wire::records::family_pcurves_from_records(
+            self.data,
+            std::slice::from_ref(record),
+            record.family(),
+        )
+        .into_iter()
+        .next()?;
+        let object = object_id(index)?;
+        let pcurve = restated_jet_pcurve(object, object_id(surface)?, &jet)?;
+        self.intervals.insert(index, jet.range.endpoints());
+        self.jet_pcurves.insert(object, pcurve);
+        Some((A8, 0x20, self.payload(index)?.to_vec()))
     }
 
     fn bezier_pcurve(&mut self, index: usize, surface: usize) -> Option<(u8, u8, Vec<u8>)> {

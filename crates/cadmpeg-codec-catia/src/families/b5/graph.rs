@@ -124,6 +124,36 @@ pub(in crate::families) struct B5LogicalVertex {
 }
 
 impl B5Graph {
+    /// Object ids of the faces whose loops close: each loop has one owning
+    /// face, every member pcurve lies on the loop surface, every member edge
+    /// has bound endpoints, and the edge chain returns to its start.
+    pub(in crate::families) fn closed_faces(&self) -> HashSet<u32> {
+        let owners = face_loop_owner_counts(&self.faces);
+        let edge_vertices = self.vertices.edges();
+        let loop_closes = |loop_id: &u32| {
+            owners.get(loop_id) == Some(&1)
+                && self.loops.get(loop_id).is_some_and(|loop_| {
+                    loop_.members.iter().all(|member| {
+                        (self
+                            .pcurves
+                            .get(&member.pcurve)
+                            .is_some_and(|pcurve| pcurve.surface == loop_.surface)
+                            || self
+                                .opaque_pcurves
+                                .get(&member.pcurve)
+                                .is_some_and(|pcurve| pcurve.surface == loop_.surface)
+                            || self.implicit_pcurves.get(&member.pcurve) == Some(&loop_.surface))
+                            && edge_vertices.contains_key(&member.edge)
+                    }) && loop_chain_closes(loop_, edge_vertices)
+                })
+        };
+        self.faces
+            .iter()
+            .filter(|face| face.loops.iter().all(loop_closes))
+            .map(|face| face.object_id)
+            .collect()
+    }
+
     /// Follow surface aliases to their canonical terminal identity.
     #[must_use]
     pub(super) fn canonical_surface_id(&self, object_id: u32) -> Option<u32> {
@@ -932,14 +962,73 @@ pub(in crate::families) fn parse_from_records(
     )
 }
 
+/// Most graph passes that withhold unclosed restated faces.
+// resource-cap: MAX_RESTATED_GRAPH_PASSES = 4
+const MAX_RESTATED_GRAPH_PASSES: usize = 4;
+
 /// Resolve the graph of records restated from another storage family.
 ///
 /// `nurbs_surfaces` supplies the decoded carrier of each restated `a8 03 34`
-/// record; its payload keeps the source grammar.
+/// record and `jet_pcurves` the pcurve of each restated `a8 03 20` record;
+/// their payloads keep the source grammar. A restated face whose loops
+/// do not close is withheld with its loops, and the remaining records are
+/// resolved again. The result names the withheld faces.
 pub(in crate::families) fn parse_from_restated_records(
     ctx: &DecodeContext<'_>,
     records: &[B5Record],
     nurbs_surfaces: &BTreeMap<u32, cadmpeg_ir::geometry::nurbs::NurbsSurface>,
+    jet_pcurves: &BTreeMap<u32, B5Pcurve>,
+    budget: Option<&WorkBudget>,
+    refusal: &mut crate::nurbs::LaneRefusals,
+) -> Result<Option<(B5Graph, Vec<u32>)>, CodecError> {
+    let mut records = records.to_vec();
+    let mut withheld = Vec::new();
+    for pass in 1..=MAX_RESTATED_GRAPH_PASSES {
+        let Some(graph) = parse_restated_pass(
+            ctx,
+            &records,
+            (nurbs_surfaces, jet_pcurves),
+            budget,
+            refusal,
+        )?
+        else {
+            return Ok(None);
+        };
+        let closed = graph.closed_faces();
+        let unclosed = records
+            .iter()
+            .filter(|record| record.class == 0x5f && !closed.contains(&record.object_id))
+            .map(|record| record.object_id)
+            .collect::<HashSet<_>>();
+        if graph.complete
+            || unclosed.is_empty()
+            || closed.is_empty()
+            || pass == MAX_RESTATED_GRAPH_PASSES
+        {
+            withheld.sort_unstable();
+            return Ok(Some((graph, withheld)));
+        }
+        withheld.extend(unclosed.iter().copied());
+        records.retain(|record| !unclosed.contains(&record.object_id));
+        let kept_references = records
+            .iter()
+            .filter(|record| record.class == 0x5f)
+            .filter_map(parse_face_record)
+            .flat_map(|face| face.references)
+            .collect::<HashSet<_>>();
+        records
+            .retain(|record| record.class != 0x62 || kept_references.contains(&record.object_id));
+    }
+    Ok(None)
+}
+
+fn parse_restated_pass(
+    ctx: &DecodeContext<'_>,
+    records: &[B5Record],
+    (nurbs_surfaces, jet_pcurves): (
+        &BTreeMap<u32, cadmpeg_ir::geometry::nurbs::NurbsSurface>,
+        &BTreeMap<u32, B5Pcurve>,
+    ),
     budget: Option<&WorkBudget>,
     refusal: &mut crate::nurbs::LaneRefusals,
 ) -> Result<Option<B5Graph>, CodecError> {
@@ -959,7 +1048,11 @@ pub(in crate::families) fn parse_from_restated_records(
         refusal,
         PreparedB5Graph {
             class21_candidates: Vec::new(),
-            object_stream_pcurve_candidates: Vec::new(),
+            object_stream_pcurve_candidates: jet_pcurves
+                .values()
+                .filter(|pcurve| by_id.contains_key(&pcurve.object_id))
+                .cloned()
+                .collect(),
             by_id: &by_id,
             nurbs_surfaces: Some(nurbs_surfaces),
         },
@@ -1448,30 +1541,12 @@ fn parse_from_records_with_class21(
         }
     }
     loops.retain(|loop_id, _| referenced_loops.contains(loop_id));
-    let complete = faces.len() == source_face_count
-        && face_loop_owner_counts(&faces)
-            .values()
-            .all(|count| *count == 1)
-        && referenced_loops.iter().all(|loop_id| {
-            loops.get(loop_id).is_some_and(|loop_| {
-                loop_.members.iter().all(|member| {
-                    (pcurves
-                        .get(&member.pcurve)
-                        .is_some_and(|pcurve| pcurve.surface == loop_.surface)
-                        || opaque_pcurves
-                            .get(&member.pcurve)
-                            .is_some_and(|pcurve| pcurve.surface == loop_.surface)
-                        || implicit_pcurves.get(&member.pcurve) == Some(&loop_.surface))
-                        && edge_vertices.contains_key(&member.edge)
-                }) && loop_chain_closes(loop_, &edge_vertices)
-            })
-        });
     let Some(vertices) = B5Vertices::try_new(vertex_points, logical_vertices, edge_vertices).ok()
     else {
         return Ok(None);
     };
-    Ok(Some(B5Graph {
-        complete,
+    let mut graph = B5Graph {
+        complete: false,
         faces,
         face_records,
         loops,
@@ -1490,7 +1565,10 @@ fn parse_from_records_with_class21(
         edge_parameter_incidences,
         vertex_residuals,
         profiles,
-    }))
+    };
+    graph.complete =
+        graph.faces.len() == source_face_count && graph.closed_faces().len() == graph.faces.len();
+    Ok(Some(graph))
 }
 
 fn merge_pcurve_candidate(
@@ -1634,6 +1712,43 @@ fn surface_alias_carrier(
         };
         object_id = target;
     }
+}
+
+/// Pcurve of a consolidated class-`20` UV jet restated as `object_id` on the
+/// surface `surface`.
+pub(in crate::families) fn restated_jet_pcurve(
+    object_id: u32,
+    surface: u32,
+    jet: &crate::wire::records::ConsolidatedPcurve,
+) -> Option<B5Pcurve> {
+    let (knots, points, first, second) = jet.native_lanes();
+    let distinct_knots = knots;
+    let (_, control_points) = crate::nurbs::quintic_jet_bspline(
+        crate::wire::records::ConsolidatedPcurve::DEGREE,
+        &distinct_knots
+            .iter()
+            .map(|knot| knot.get())
+            .collect::<Vec<_>>(),
+        &points.iter().map(|point| point.get()).collect::<Vec<_>>(),
+        &first.iter().map(|vector| vector.get()).collect::<Vec<_>>(),
+        &second.iter().map(|vector| vector.get()).collect::<Vec<_>>(),
+    )?;
+    let multiplicities =
+        vec![crate::wire::records::ConsolidatedPcurve::DEGREE + 1; distinct_knots.len()];
+    let [lower, upper] = jet.range.endpoints();
+    Some(B5Pcurve {
+        object_id,
+        surface,
+        degree: crate::wire::records::ConsolidatedPcurve::DEGREE,
+        distinct_knots,
+        multiplicities,
+        control_points,
+        weights: None,
+        parameter_range: Some([FiniteReal::new(lower)?, FiniteReal::new(upper)?]),
+        parameterization: B5PcurveParameterization::Native,
+        class_21_suffix_scalar: None,
+        lifted_endpoints: None,
+    })
 }
 
 fn object_stream_pcurve_candidate(

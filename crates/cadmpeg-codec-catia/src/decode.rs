@@ -53,8 +53,9 @@ fn schema_configuration_row_chain_coverage(native: &CatiaNative) -> (usize, usiz
 ///
 /// Otherwise each route in [`crate::families::ROUTES`] whose applicability
 /// predicate accepts the scanned variant is tried in table order; the first to
-/// return a model wins, a `None` falls through to the next applicable route, and
-/// exhausting the table yields the metadata-only fallback.
+/// return a model with a B-rep face wins, a `None` falls through to the next
+/// applicable route, and exhausting the table yields the first faceless model
+/// or else the metadata-only fallback.
 pub(crate) fn decode(ctx: &DecodeContext<'_>, root: View<'_>) -> Result<Decoded, CodecError> {
     // The sink outlives every route exit: a route that answers `None` after a
     // refusal has already stated the refusal here, and `finish_decode` drains
@@ -99,10 +100,24 @@ fn decode_over_routes(
         .filter(|route| (route.applicable)(scan.variant))
         .collect::<Vec<_>>();
     let mut fell_through = Vec::new();
+    let mut faceless = None;
     for (index, route) in applicable.iter().enumerate() {
         let stated = refusal.note_count();
         let output = (route.decode)(ctx, &scan, refusal)?;
+        let next = applicable
+            .get(index + 1)
+            .map_or("the metadata fallback", |next| next.name);
         if let Some(out) = output {
+            if out.ir.geometry.faces.is_empty() && index + 1 < applicable.len() {
+                if faceless.is_none() {
+                    faceless = Some((out, route.standard_face_population));
+                    fell_through.push(CatiaLossCode::SourceRouteFellThrough.note(format!(
+                        "{} transferred no B-rep face, so the decode tried {next}",
+                        route.name
+                    )));
+                }
+                continue;
+            }
             return finish_decode(
                 ctx,
                 crate::decode::FinishDecodeInputs {
@@ -123,15 +138,32 @@ fn decode_over_routes(
         }
         let refused = refusal.note_count() - stated;
         if refused > 0 {
-            let next = applicable
-                .get(index + 1)
-                .map_or("the metadata fallback", |next| next.name);
             fell_through.push(CatiaLossCode::SourceRouteFellThrough.note(format!(
                 "{} refused {refused} CATIA record(s) and then transferred no model; \
              the decode continued to {next}",
                 route.name
             )));
         }
+    }
+
+    if let Some((out, standard_face_population)) = faceless {
+        return finish_decode(
+            ctx,
+            crate::decode::FinishDecodeInputs {
+                scan: &scan,
+                matched: &matched,
+                ir: out.ir,
+                report: out.report,
+                annotations: out.annotations,
+                unknowns: out.unknowns,
+                given_up: out.given_up,
+                untyped: BTreeSet::new(),
+                admitted_model_entities: out.admitted_model_entities,
+                standard_face_population,
+                fell_through: &fell_through,
+                refusal,
+            },
+        );
     }
 
     // The fallback keeps the payload whole as a retained record, so a route

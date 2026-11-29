@@ -128,6 +128,8 @@ pub(crate) enum CatiaLossCode {
     TopologyE5GraphUnclosed,
     /// Complete B5 topology transfers under an inferred face-orientation and body-kind gauge.
     TopologyB5GaugeSubstituted,
+    /// Consolidated faces outside the closed restated subset keep native topology.
+    TopologyConsolidatedFacesWithheld,
     /// Object-stream graph exceeded the bounded work slice.
     TopologyObjectStreamWorkSliceExhausted,
     /// Object-stream and NURBS carriers decoded, but the B5 graph did not close.
@@ -298,6 +300,7 @@ impl CatiaLossCode {
             }
             Self::TopologyB5GraphUnclosed => "topology.b5-graph-unclosed",
             Self::TopologyOwnedPatchSubset => "topology.owned-patch-subset",
+            Self::TopologyConsolidatedFacesWithheld => "topology.consolidated-faces-withheld",
             Self::TopologyUnselectedBodiesRetained => "topology.unselected-bodies-retained",
             Self::TopologyBodySelectionUnresolved => "topology.body-selection-unresolved",
             Self::TopologyOwnedPatchSenseInferred => "topology.owned-patch-sense-inferred",
@@ -429,6 +432,7 @@ impl CatiaLossCode {
             | Self::TopologyObjectStreamWorkSliceExhausted
             | Self::TopologyB5GraphUnclosed
             | Self::TopologyOwnedPatchSubset
+            | Self::TopologyConsolidatedFacesWithheld
             | Self::TopologyBodySelectionUnresolved
             | Self::TopologySheetPatchSearchBounded
             | Self::TopologyB5FacesWithheld
@@ -478,9 +482,7 @@ impl CatiaLossCode {
             Self::AssemblyPlacementUnread => LossTaxonomy::AssemblyPlacementsNotTransferred,
             Self::AssemblyPlacementAxisOrderAssumed
             | Self::AssemblyDocumentPathAssumed
-            | Self::AssemblyStructureUnresolved => {
-                LossTaxonomy::DecodeDiagnostic
-            }
+            | Self::AssemblyStructureUnresolved => LossTaxonomy::DecodeDiagnostic,
         }
     }
 
@@ -557,6 +559,7 @@ mod tests {
                 "topology.planar-boundary-bounded",
                 "topology.e5-graph-unclosed",
                 "topology.b5-gauge-substituted",
+                "topology.consolidated-faces-withheld",
                 "topology.object-stream-work-slice-exhausted",
                 "topology.b5-graph-unclosed",
                 "topology.owned-patch-subset",
