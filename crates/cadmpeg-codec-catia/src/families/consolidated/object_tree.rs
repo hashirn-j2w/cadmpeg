@@ -11,9 +11,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use cadmpeg_core::CodecError;
 use cadmpeg_ir::geometry::nurbs::NurbsSurface;
+use cadmpeg_ir::scalar::{FiniteReal, PositiveReal};
+use cadmpeg_ir::units::FiniteVector;
 
 use crate::families::a5a8::records::a5_surfaces_from_records;
-use crate::families::b5::graph::{restated_jet_pcurve, B5Pcurve, B5Record};
+use crate::families::b5::graph::{restated_jet_pcurve, restated_spline_pcurve, B5Pcurve, B5Record};
 use crate::families::consolidated::allocation::AllocationJournal;
 use crate::wire::bytes::{
     allocation_reference, compact_int, f64_le, u32_le_24, AllocationReference,
@@ -623,7 +625,7 @@ impl<'a> Restatement<'a> {
                 }
                 _ => return None,
             };
-            if matches!(self.class(curve)?, (_, 0x24 | 0x25)) {
+            if matches!(self.class(curve)?, (_, 0x23..=0x25)) {
                 continue;
             }
             let [start, end] = *self.intervals.get(&curve)?;
@@ -660,7 +662,7 @@ impl<'a> Restatement<'a> {
     /// Restate an incidence member: a pcurve or an edge-curve wrapper.
     fn curve(&mut self, index: usize, closure: &mut Vec<usize>) -> Option<()> {
         match self.class(index)? {
-            (_, 0x24 | 0x25) => self.wrapper(index, closure),
+            (_, 0x23..=0x25) => self.wrapper(index, closure),
             (ConsolidatedFamily::B, 0x18 | 0x19) | (_, 0x20 | 0x21) => {
                 if let Some(restated) = self.visited(index) {
                     return restated.then_some(());
@@ -679,50 +681,30 @@ impl<'a> Restatement<'a> {
         }
     }
 
-    /// Restate an edge-curve wrapper.
-    ///
-    /// A one-pcurve wrapper `81 pcurve <tail>` becomes the class-`24`
-    /// surface curve `81 pcurve 81 01 <t0> <t1> <0> 01`. Tail `0f <t0> <t1>`
-    /// stores the interval; another tail takes the pcurve's interval. A
-    /// two-pcurve wrapper `82 pcurve0 pcurve1 <sampled relation>` keeps its
-    /// two support occurrences as `82 pcurve0 pcurve1`.
+    /// Restate an edge-curve wrapper and its pcurves.
     fn wrapper(&mut self, index: usize, closure: &mut Vec<usize>) -> Option<()> {
         if let Some(restated) = self.visited(index) {
             return restated.then_some(());
         }
         let record = (|| {
-            matches!(self.class(index)?, (_, 0x24 | 0x25)).then_some(())?;
+            let (_, class) = self.class(index)?;
+            (0x23..=0x25).contains(&class).then_some(())?;
             let payload = self.payload(index)?;
             let mut at = 0;
             let pcurves = self.counted(index, payload, &mut at)?;
             for &pcurve in &pcurves {
                 self.curve(pcurve, closure)?;
             }
-            match pcurves[..] {
-                [pcurve] => {
-                    let interval = match payload.get(at..)? {
-                        [0x0f, interval @ ..] if interval.len() == 16 => interval.to_vec(),
-                        _ => {
-                            let [t0, t1] = *self.intervals.get(&pcurve)?;
-                            [t0.to_le_bytes(), t1.to_le_bytes()].concat()
-                        }
-                    };
-                    let mut out = vec![0x81];
-                    push_ref(&mut out, object_id(pcurve)?)?;
-                    out.extend_from_slice(&[0x81, 0x01]);
-                    out.extend_from_slice(&interval);
-                    out.extend_from_slice(&0.0f64.to_le_bytes());
-                    out.push(0x01);
-                    Some((B5, 0x24, out))
-                }
-                [first, second] => {
-                    let mut out = vec![0x82];
-                    push_ref(&mut out, object_id(first)?)?;
-                    push_ref(&mut out, object_id(second)?)?;
-                    Some((B5, 0x25, out))
-                }
-                _ => None,
-            }
+            let ids = pcurves
+                .iter()
+                .map(|&pcurve| object_id(pcurve))
+                .collect::<Option<Vec<_>>>()?;
+            let interval = pcurves
+                .first()
+                .and_then(|pcurve| self.intervals.get(pcurve))
+                .copied();
+            let (class, out) = wrapper_payload(class, &ids, payload.get(at..)?, interval)?;
+            Some((B5, class, out))
         })();
         self.settle(index, closure, record)
     }
@@ -737,9 +719,6 @@ impl<'a> Restatement<'a> {
         Some(support)
     }
 
-    /// Restate a single-span class-`21` pcurve
-    /// `<support> 01 <degree> <2> 04 <k0> <k1> 01 <uv>{degree+1} <suffix>` as
-    /// `81 support 01 <degree> 01 01 <2> 01 <k0> <k1> <degree+1>{2} <uv>{degree+1} <suffix>`.
     fn pcurve(&mut self, index: usize, surface: usize, closure: &mut Vec<usize>) -> Option<()> {
         if let Some(restated) = self.visited(index) {
             return restated.then_some(());
@@ -766,7 +745,7 @@ impl<'a> Restatement<'a> {
         let control = *payload.get(at)?;
         let lane = crate::wire::bytes::finite_f64_lane(payload.get(at + 1..)?)?
             .into_iter()
-            .map(cadmpeg_ir::scalar::FiniteReal::get)
+            .map(FiniteReal::get)
             .collect::<Vec<_>>();
         let [u, v, du, dv, t0, t1] = line_chart(control, &lane)?;
         (t0 < t1).then_some(())?;
@@ -798,8 +777,7 @@ impl<'a> Restatement<'a> {
         let fields = payload.get(at..)?;
         (fields.len() == 49 && fields.get(40) == Some(&0x01)).then_some(())?;
         let [center_u, center_v, radius, t0, t1] =
-            crate::wire::bytes::read_f64_array::<5>(fields, 0)?
-                .map(cadmpeg_ir::scalar::FiniteReal::get);
+            crate::wire::bytes::read_f64_array::<5>(fields, 0)?.map(FiniteReal::get);
         let phase = f64_le(fields, 41)?.get();
         (radius > 0.0 && t0 < t1).then_some(())?;
         self.intervals.insert(index, [t0, t1]);
@@ -822,13 +800,7 @@ impl<'a> Restatement<'a> {
     /// pcurve is kept beside it.
     fn jet_pcurve(&mut self, index: usize, surface: usize) -> Option<(u8, u8, Vec<u8>)> {
         let record = self.records.get(index)?;
-        let jet = crate::wire::records::family_pcurves_from_records(
-            self.data,
-            std::slice::from_ref(record),
-            record.family(),
-        )
-        .into_iter()
-        .next()?;
+        let jet = crate::wire::records::owned_pcurve_from_record(self.data, record)?;
         let object = object_id(index)?;
         let pcurve = restated_jet_pcurve(object, object_id(surface)?, &jet)?;
         self.intervals.insert(index, jet.range.endpoints());
@@ -845,26 +817,24 @@ impl<'a> Restatement<'a> {
         Some((A8, 0x20, self.payload(index)?.to_vec()))
     }
 
+    /// Restates a class-`21` pcurve. A single clamped span becomes a `b5 03
+    /// 21` record; several spans decode into `jet_pcurves` behind an `a8 03
+    /// 20` placeholder.
     fn bezier_pcurve(&mut self, index: usize, surface: usize) -> Option<(u8, u8, Vec<u8>)> {
-        {
-            (self.pcurve_support(index)? == surface).then_some(())?;
-            let payload = self.payload(index)?;
-            let mut at = 0;
-            allocation_reference(payload, &mut at)?;
-            (payload.get(at) == Some(&0x01)).then_some(())?;
-            at += 1;
-            let degree = compact_int(payload, &mut at)?;
-            let knot_count = compact_int(payload, &mut at)?;
-            (knot_count == 2 && (1..=11).contains(&degree) && payload.get(at) == Some(&0x04))
-                .then_some(())?;
-            at += 1;
-            let knots = payload.get(at..at + 16)?;
-            at += 16;
-            (payload.get(at) == Some(&0x01)).then_some(())?;
-            at += 1;
-            let poles_and_suffix = payload.get(at..)?;
-            let pole_bytes = usize::try_from(degree + 1).ok()? * 16;
-            (poles_and_suffix.len() == pole_bytes + 36).then_some(())?;
+        (self.pcurve_support(index)? == surface).then_some(())?;
+        let payload = self.payload(index)?;
+        let spline = class_21_spline(payload)?;
+        let pole_bytes = spline.poles.len().checked_mul(16)?;
+        let poles_and_suffix = payload.get(spline.poles_at..)?;
+        let span = f64_le(poles_and_suffix, pole_bytes + 10)?;
+        let [k0, k1] = [spline.knots.first()?, spline.knots.last()?].map(|knot| knot.get());
+        let first = spline.poles.first()?.get();
+        let last = spline.poles.last()?.get();
+        self.intervals.insert(index, [0.0, span.get()]);
+        self.uv_curves
+            .insert(index, UvCurve::Sites(vec![(k0, first), (k1, last)]));
+        let degree = spline.degree;
+        if spline.knots.len() == 2 {
             let mut out = vec![0x81];
             push_ref(&mut out, object_id(surface)?)?;
             out.push(0x01);
@@ -872,22 +842,23 @@ impl<'a> Restatement<'a> {
             out.extend_from_slice(&[0x01, 0x01]);
             push_compact(&mut out, 2)?;
             out.push(0x01);
-            out.extend_from_slice(knots);
+            push_f64s(&mut out, &[k0, k1]);
             push_compact(&mut out, degree + 1)?;
             push_compact(&mut out, degree + 1)?;
             out.extend_from_slice(poles_and_suffix);
-            let span = f64_le(poles_and_suffix, pole_bytes + 10)?.get();
-            self.intervals.insert(index, [0.0, span]);
-            let [k0, k1] = crate::wire::bytes::read_f64_array::<2>(knots, 0)?
-                .map(cadmpeg_ir::scalar::FiniteReal::get);
-            let first = crate::wire::bytes::read_f64_array::<2>(poles_and_suffix, 0)?
-                .map(cadmpeg_ir::scalar::FiniteReal::get);
-            let last = crate::wire::bytes::read_f64_array::<2>(poles_and_suffix, pole_bytes - 16)?
-                .map(cadmpeg_ir::scalar::FiniteReal::get);
-            self.uv_curves
-                .insert(index, UvCurve::Sites(vec![(k0, first), (k1, last)]));
-            Some((B5, 0x21, out))
+            return Some((B5, 0x21, out));
         }
+        let object = object_id(index)?;
+        let pcurve = restated_spline_pcurve(
+            object,
+            object_id(surface)?,
+            degree,
+            (spline.knots, spline.multiplicities),
+            spline.poles,
+            PositiveReal::new(span.get())?,
+        )?;
+        self.jet_pcurves.insert(object, pcurve);
+        Some((A8, 0x20, payload.to_vec()))
     }
 
     fn surface(&mut self, index: usize, closure: &mut Vec<usize>) -> Option<()> {
@@ -906,7 +877,9 @@ impl<'a> Restatement<'a> {
                 (ConsolidatedFamily::B, 0x27) => Some((
                     B5,
                     0x27,
-                    packed_plane(payload).or_else(|| bounded_plane(payload))?,
+                    packed_plane(payload)
+                        .or_else(|| bounded_plane(payload))
+                        .or_else(|| masked_plane(payload))?,
                 )),
                 (ConsolidatedFamily::B, 0x28) => Some((B5, 0x28, packed_cylinder(payload)?)),
                 (ConsolidatedFamily::B, class @ 0x29..=0x2b) => {
@@ -951,6 +924,64 @@ fn bounded_plane(payload: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// Restate a masked plane `<origin:3f64> <mask:u8> <kept u, v> [<scales:2f64>]
+/// [<limits:4f64>]` as the `b5 03 27` payload. Mask bits 0-2 omit U X/Y/Z and
+/// bits 3-5 omit V X/Y/Z as zero. Bit 6 omits the two scales as `1`; bit 7
+/// omits the limits, which gives the unbounded chart.
+fn masked_plane(payload: &[u8]) -> Option<Vec<u8>> {
+    let mut view = cadmpeg_core::decode::View::over_retained(payload);
+    let mut origin = [0.0; 3];
+    for component in &mut origin {
+        *component = view.f64_le()?;
+    }
+    let mask = u16::from(view.u8()?);
+    let u = masked_components(&mut view, mask, false)?;
+    let v = masked_components(&mut view, mask >> 3, false)?;
+    let scales = if mask & 0x40 == 0 {
+        [view.f64_le()?, view.f64_le()?]
+    } else {
+        [1.0, 1.0]
+    };
+    let limits = if mask & 0x80 == 0 {
+        [
+            view.f64_le()?,
+            view.f64_le()?,
+            view.f64_le()?,
+            view.f64_le()?,
+        ]
+    } else {
+        [
+            -UNBOUNDED_LIMIT,
+            UNBOUNDED_LIMIT,
+            -UNBOUNDED_LIMIT,
+            UNBOUNDED_LIMIT,
+        ]
+    };
+    view.is_empty().then_some(())?;
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0].mul_add(b[0], a[1].mul_add(b[1], a[2] * b[2]));
+    let unit = |a: [f64; 3]| (dot(a, a).sqrt() - 1.0).abs() <= PLANE_FRAME_TOLERANCE;
+    let [u0, u1, v0, v1] = limits;
+    (origin
+        .iter()
+        .chain(&u)
+        .chain(&v)
+        .chain(&scales)
+        .chain(&limits)
+        .all(|x| x.is_finite())
+        && unit(u)
+        && unit(v)
+        && dot(u, v).abs() <= PLANE_FRAME_TOLERANCE
+        && scales.iter().all(|&scale| scale > 0.0)
+        && u0 < u1
+        && v0 < v1)
+        .then_some(())?;
+    let mut out = vec![0x80];
+    for values in [&origin[..], &u, &v, &scales, &limits] {
+        push_f64s(&mut out, values);
+    }
+    Some(out)
+}
+
 /// Deviation from unit length and orthogonality that a stored plane frame
 /// admits.
 const PLANE_FRAME_TOLERANCE: f64 = 1.0e-9;
@@ -987,6 +1018,139 @@ fn push_f64s(out: &mut Vec<u8>, values: &[f64]) {
     for value in values {
         out.extend_from_slice(&value.to_le_bytes());
     }
+}
+
+/// Restate the payload of an edge-curve wrapper of `class` over the restated
+/// `pcurves`.
+///
+/// A one-pcurve wrapper `81 pcurve <tail>` becomes the class-`24` surface
+/// curve `81 pcurve 81 01 <t0> <t1> <0> 01`. Tail `0f <t0> <t1>` stores the
+/// interval; another tail takes the pcurve's `interval`. A two-pcurve
+/// wrapper `82 pcurve0 pcurve1 <sampled relation>` of class `23` or `25`
+/// keeps its two support occurrences as the class-`25` `82 pcurve0 pcurve1`.
+fn wrapper_payload(
+    class: u8,
+    pcurves: &[u32],
+    tail: &[u8],
+    interval: Option<[f64; 2]>,
+) -> Option<(u8, Vec<u8>)> {
+    match *pcurves {
+        [pcurve] if class != 0x23 => {
+            let interval = match tail {
+                [0x0f, interval @ ..] if interval.len() == 16 => interval.to_vec(),
+                _ => {
+                    let [t0, t1] = interval?;
+                    [t0.to_le_bytes(), t1.to_le_bytes()].concat()
+                }
+            };
+            let mut out = vec![0x81];
+            push_ref(&mut out, pcurve)?;
+            out.extend_from_slice(&[0x81, 0x01]);
+            out.extend_from_slice(&interval);
+            out.extend_from_slice(&0.0f64.to_le_bytes());
+            out.push(0x01);
+            Some((0x24, out))
+        }
+        [first, second] => {
+            let mut out = vec![0x82];
+            push_ref(&mut out, first)?;
+            push_ref(&mut out, second)?;
+            Some((0x25, out))
+        }
+        _ => None,
+    }
+}
+
+/// A clamped UV B-spline of a consolidated class-`21` record.
+#[derive(Debug, PartialEq)]
+struct Class21Spline {
+    degree: u32,
+    knots: Vec<FiniteReal>,
+    multiplicities: Vec<u32>,
+    poles: Vec<FiniteVector<2>>,
+    /// Payload offset of the first pole.
+    poles_at: usize,
+}
+
+/// Reads `<alloc_ref> 01 <degree> <knot_count> 04 <knots> <mult_tag>
+/// [<multiplicities>] <poles> <suffix:36>`. Tag `01` gives interior
+/// multiplicity `degree - 2`; tag `00` stores each multiplicity. The suffix
+/// is `05 ? <0.0> <span> <1.0> ...`.
+fn class_21_spline(payload: &[u8]) -> Option<Class21Spline> {
+    let mut at = 0;
+    allocation_reference(payload, &mut at)?;
+    (payload.get(at) == Some(&0x01)).then_some(())?;
+    at += 1;
+    let degree = compact_int(payload, &mut at)?;
+    let knot_count = usize::try_from(compact_int(payload, &mut at)?).ok()?;
+    ((1..=11).contains(&degree) && knot_count >= 2 && payload.get(at) == Some(&0x04))
+        .then_some(())?;
+    at += 1;
+    let mut knots = Vec::new();
+    for _ in 0..knot_count {
+        knots.push(f64_le(payload, at)?);
+        at = at.checked_add(8)?;
+    }
+    knots
+        .windows(2)
+        .all(|pair| pair[0] < pair[1])
+        .then_some(())?;
+    let end = degree + 1;
+    let tag = *payload.get(at)?;
+    at += 1;
+    let multiplicities = match tag {
+        0x01 => {
+            let interior = if knot_count == 2 {
+                end
+            } else {
+                degree.checked_sub(2)?
+            };
+            (interior >= 1).then_some(())?;
+            let mut multiplicities = vec![interior; knots.len()];
+            multiplicities[0] = end;
+            multiplicities[knot_count - 1] = end;
+            multiplicities
+        }
+        0x00 => {
+            let mut multiplicities = Vec::new();
+            for _ in 0..knot_count {
+                multiplicities.push(compact_int(payload, &mut at)?);
+            }
+            let interior = &multiplicities[1..knot_count - 1];
+            (multiplicities[0] == end
+                && multiplicities[knot_count - 1] == end
+                && interior.iter().all(|&m| (1..=degree).contains(&m)))
+            .then_some(())?;
+            multiplicities
+        }
+        _ => return None,
+    };
+    let pole_count = multiplicities
+        .iter()
+        .try_fold(0u32, |sum, &m| sum.checked_add(m))?
+        .checked_sub(end)?;
+    let pole_count = usize::try_from(pole_count).ok()?;
+    let pole_bytes = pole_count.checked_mul(16)?;
+    (payload.len().checked_sub(at)? == pole_bytes.checked_add(36)?).then_some(())?;
+    let mut poles = Vec::with_capacity(pole_count);
+    for pole in 0..pole_count {
+        let [u, v] =
+            crate::wire::bytes::read_f64_array::<2>(payload, at + pole * 16)?.map(FiniteReal::get);
+        poles.push(FiniteVector::new([u, v])?);
+    }
+    let suffix = payload.get(at + pole_bytes..)?;
+    (suffix[0] == 0x05
+        && f64_le(suffix, 2)?.get() == 0.0
+        && f64_le(suffix, 10)?.get() > 0.0
+        && f64_le(suffix, 18)?.get() == 1.0)
+        .then_some(())?;
+    Some(Class21Spline {
+        degree,
+        knots,
+        multiplicities,
+        poles,
+        poles_at: at,
+    })
 }
 
 /// Restate a packed plane `08 <control:u16le> <components>` as the `b5 03 27`

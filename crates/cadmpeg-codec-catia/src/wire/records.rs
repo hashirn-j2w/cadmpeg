@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use crate::layout::a_family_frame as a_frame;
 use crate::layout::b_family_frame as b_frame;
 
-use super::bytes::{compact_int, f64_le};
+use super::bytes::{allocation_reference, compact_int, f64_le};
 
 /// One knot of a degree-5 consolidated UV jet.
 #[derive(Debug, Clone, PartialEq)]
@@ -219,7 +219,12 @@ fn pcurve_layout(
     use crate::layout::owned_pcurve_wide_channel_header as wide_channel;
 
     let mut at = payload;
-    let support_id = compact_int(data, &mut at)?;
+    // An owned pcurve may name its support by a forward allocation reference.
+    let support_id = if owned {
+        allocation_reference(data, &mut at)?.value
+    } else {
+        compact_int(data, &mut at)?
+    };
     let degree = compact_int(data, &mut at)?;
     let count = usize::try_from(compact_int(data, &mut at)?).ok()?;
     if degree != 5 || count < 2 {
@@ -1414,6 +1419,28 @@ mod tests {
         let pcurves = super::family_pcurves_from_records(&bytes, &records, ConsolidatedFamily::A);
         assert_eq!(pcurves.len(), 1);
         assert_eq!(pcurves[0].extrapolation_sites, 2);
+    }
+
+    #[test]
+    fn owned_pcurve_names_its_support_by_a_forward_allocation_reference() {
+        for (support, expected) in [
+            (vec![0x07], 1),
+            (vec![0x06, 0x12], 0x12),
+            (vec![0x0a, 0x34, 0x12], 0x1234),
+        ] {
+            let mut bytes = crate::test_support::test_a5a8::a5_pcurve_stream();
+            bytes.splice(8..11, support);
+            let length = u32::try_from(bytes.len() - 8).expect("small frame");
+            bytes[3..7].copy_from_slice(&length.to_le_bytes());
+
+            let records = consolidated_records(&bytes);
+            let parsed = super::owned_pcurve_from_record(&bytes, &records[0]);
+            assert_eq!(parsed.map(|curve| curve.support_id), Some(expected));
+            assert!(
+                super::family_pcurves_from_records(&bytes, &records, ConsolidatedFamily::A)
+                    .is_empty()
+            );
+        }
     }
 
     #[test]
