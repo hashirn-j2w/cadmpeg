@@ -1787,3 +1787,69 @@ fn bilinear_surface_lifts_a_constant_u_pcurve_to_its_isocurve() {
     assert_eq!(curve.knots().as_slice(), [0.0, 0.0, 1.0, 1.0]);
     assert!(curve.weights().is_none());
 }
+
+#[test]
+fn one_restricted_copy_of_a_graph_transfers_each_selected_component_alone() {
+    let graph = synthetic_spherical_graph(&[
+        SyntheticSphericalComponent {
+            face: 9,
+            loop_: 29,
+            pcurve: 39,
+            surface: 2,
+            edges: [49, 50, 51],
+            vertices: [0, 1, 2],
+            center: [0.0, 0.0, 0.0],
+        },
+        SyntheticSphericalComponent {
+            face: 10,
+            loop_: 200,
+            pcurve: 300,
+            surface: 12,
+            edges: [400, 401, 402],
+            vertices: [3, 4, 5],
+            center: [100.0, 0.0, 0.0],
+        },
+    ]);
+    let mut work = graph.clone();
+    for (face, edges) in [
+        (
+            10,
+            [
+                "catia:b5:edge#400",
+                "catia:b5:edge#401",
+                "catia:b5:edge#402",
+            ],
+        ),
+        (
+            9,
+            ["catia:b5:edge#49", "catia:b5:edge#50", "catia:b5:edge#51"],
+        ),
+    ] {
+        work.select_faces(&graph, &std::collections::HashSet::from([face]));
+        assert!(work.complete);
+        assert_eq!(work.loops.len(), 1);
+        let mut ir = CadIr::empty();
+        crate::test_support::with_service_context(|ctx| {
+            let mut admission = crate::families::FamilyEntityAdmission::new(ctx);
+            assert!(transfer(
+                &mut ir,
+                &mut AnnotationBuilder::new(),
+                &work,
+                &UnknownId::mint("catia:payload:unknown#test".to_string())
+                    .expect("identity grammar"),
+                &mut crate::nurbs::LaneRefusals::new(),
+                &mut admission,
+            )
+            .expect("transfer the B5 topology"));
+        });
+        assert_eq!(ir.geometry.faces.len(), 1);
+        let mut emitted = ir
+            .geometry
+            .edges
+            .iter()
+            .map(|edge| edge.id.as_str())
+            .collect::<Vec<_>>();
+        emitted.sort_unstable();
+        assert_eq!(emitted, edges);
+    }
+}

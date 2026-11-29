@@ -15,7 +15,7 @@ use super::super::surfaces::{rational_arc, revolve_nurbs};
 use crate::families::b5::graph::vertex_refs::B5VertexRef;
 use crate::families::b5::tests::test_loop_members;
 use crate::families::b5::tests::test_loop_metadata;
-use crate::families::b5::transfer::edges::b5_supports_agree;
+use crate::families::b5::transfer::edges::{b5_supports_agree, support_curve_cache};
 use crate::families::b5::transfer::{curve_on_parameter_range, transfer, SurfacePlan};
 use cadmpeg_ir::document::CadIr;
 use cadmpeg_ir::geometry::nurbs::NurbsCurve;
@@ -1597,4 +1597,86 @@ fn nurbs_curve_reparameterizes_onto_a_new_range() {
         &mut crate::nurbs::LaneRefusals::new(),
     )
     .is_some());
+}
+
+#[test]
+fn a_two_surface_edge_without_a_solved_curve_takes_a_fitted_cache_within_the_point_tolerance() {
+    use std::f64::consts::FRAC_PI_2;
+    let line = |end: Point2| PcurveGeometry::Nurbs {
+        nurbs: PcurveNurbs::from_lanes(
+            1,
+            vec![0.0, 0.0, FRAC_PI_2, FRAC_PI_2],
+            vec![Point2::new(0.0, 0.0), end],
+            None,
+            false,
+        )
+        .expect("valid test pcurve"),
+    };
+    let domain = crate::test_support::test_b5::finite_pair([0.0, FRAC_PI_2]);
+    let pcurves = BTreeMap::from([
+        (20, (line(Point2::new(FRAC_PI_2, 0.0)), false, domain)),
+        (21, (line(Point2::new(1.0, 1.0)), false, domain)),
+    ]);
+    let surfaces = BTreeMap::from([
+        (
+            10,
+            SurfacePlan {
+                geometry: SurfaceGeometry::Solved(SolvedSurfaceGeometry::Cylinder(
+                    cadmpeg_ir::geometry::analytic::CylinderSurface::try_new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vector3::new(0.0, 0.0, 1.0),
+                        Vector3::new(1.0, 0.0, 0.0),
+                        10.0,
+                    )
+                    .expect("valid cylinder fixture"),
+                )),
+                procedure: None,
+            },
+        ),
+        (
+            11,
+            SurfacePlan {
+                geometry: SurfaceGeometry::Solved(SolvedSurfaceGeometry::Plane(
+                    cadmpeg_ir::geometry::analytic::PlaneSurface::try_new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vector3::new(0.0, 0.0, 1.0),
+                        Vector3::new(1.0, 0.0, 0.0),
+                    )
+                    .expect("valid plane fixture"),
+                )),
+                procedure: None,
+            },
+        ),
+    ]);
+    // The quarter circle of radius 10 on the cylinder is the first support.
+    let supports = [(10, 20, domain), (11, 21, domain)];
+    let fit = |edge_points| {
+        crate::test_support::with_service_context(|ctx| {
+            support_curve_cache(ctx, &supports, &surfaces, &pcurves, edge_points)
+        })
+        .expect("evaluator allocation succeeds")
+    };
+    let plan = fit([[10.0, 0.0, 0.0], [0.0, 10.0, 0.0]]).expect("a fitted cache");
+    assert_eq!(plan.parameter_range, Some([0.0, FRAC_PI_2]));
+    let tolerance = plan
+        .cache_fit_tolerance
+        .expect("a stated fit tolerance")
+        .get();
+    assert!(
+        tolerance > 0.0 && tolerance <= 1.0e-3,
+        "fit tolerance {tolerance}"
+    );
+    let CurveGeometry::Solved(SolvedCurveGeometry::Nurbs(curve)) = &plan.geometry else {
+        panic!("a NURBS cache");
+    };
+    assert_eq!(curve.degree(), 1);
+    let poles = curve.pole_rows();
+    let last = poles.point_at(poles.count() - 1).expect("a last pole");
+    assert!(last.x.abs() < 1.0e-12 && (last.y - 10.0).abs() < 1.0e-12);
+    for index in 0..poles.count() {
+        let pole = poles.point_at(index).expect("a pole");
+        assert!((pole.x.hypot(pole.y) - 10.0).abs() < 1.0e-12);
+    }
+
+    assert!(fit([[10.0, 0.0, 0.0], [0.0, 10.0, 1.0]]).is_none());
 }
