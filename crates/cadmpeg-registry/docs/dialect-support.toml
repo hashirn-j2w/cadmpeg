@@ -781,6 +781,14 @@ read = "L1"
 write = "none"
 
 [[support]]
+dialect = "catia:product-structure"
+read = "detected"
+write = "none"
+reason = """
+the product structure transfers as an assembly of placed occurrences; no
+evaluation is recorded for this row"""
+
+[[support]]
 dialect = "catia:unknown"
 read = "unclassified-recovered"
 write = "none"

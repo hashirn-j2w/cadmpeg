@@ -25,6 +25,10 @@ pub(crate) enum Variant {
     /// A nested `V5_CFV2` whose directory catalogues no BREP body. The freeform
     /// route decodes the contiguous inner body before the directory.
     InnerNoDirectory,
+    /// No nested `V5_CFV2`, no geometry record family, and an outer `Data`
+    /// stream that declares a product container and no part container. The
+    /// object graph of the product container holds the product structure.
+    ProductStructure,
     /// None of the decodable families' invariants held.
     Unknown,
 }
@@ -52,6 +56,10 @@ impl Variant {
             Variant::InnerNoDirectory => {
                 "nested V5_CFV2 with no BREP-body directory (contiguous inner body): freeform \
                  carrier decode supported"
+            }
+            Variant::ProductStructure => {
+                "product document (product container without a part container): product \
+                 structure decode supported"
             }
             Variant::Unknown => "unrecognized storage layout",
         }

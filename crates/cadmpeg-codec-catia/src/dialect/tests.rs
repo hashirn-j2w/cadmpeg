@@ -65,6 +65,11 @@ const WITNESSES: &[Witness] = &[
         admitted: true,
     },
     Witness {
+        fixture: "product_structure.catpart",
+        id: "catia:product-structure",
+        admitted: true,
+    },
+    Witness {
         fixture: "outer_directory_only.catpart",
         id: "catia:unknown",
         admitted: false,

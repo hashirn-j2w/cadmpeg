@@ -1479,6 +1479,15 @@ fn logical_stream_length(file_len: usize, descriptor: &Descriptor, inner: usize)
     (length <= file_len).then_some(length)
 }
 
+/// Whether the outer `Data` stream declares a `CATProdCont` container and no
+/// `CATPrtCont` container: the declarations of a product document.
+fn declares_product_without_part(data: &[u8]) -> bool {
+    outer_data_stream(data).is_some_and(|stream| {
+        memchr::memmem::find(&stream, b"CATProdCont\0").is_some()
+            && memchr::memmem::find(&stream, b"CATPrtCont\0").is_none()
+    })
+}
+
 /// The physical offset and length of the first extent of the outer `Data`
 /// stream, read from the directory bytes of a file of `file_len` bytes.
 pub(crate) fn outer_data_extent(directory: &[u8], file_len: usize) -> Option<(u32, u32)> {
@@ -1766,6 +1775,7 @@ fn identify_variant(
     main_data_stream: Option<&[u8]>,
     census: &Census,
     coherent_e5: bool,
+    product_document: bool,
 ) -> Result<Variant, CodecError> {
     Ok(match (inner, brep) {
         // A standard edge table establishes a complete nested FBB body. It
@@ -1784,6 +1794,8 @@ fn identify_variant(
         (None, _) => {
             if census.a9_records > 0 {
                 Variant::ZeroEntity
+            } else if product_document {
+                Variant::ProductStructure
             } else {
                 Variant::Unknown
             }
@@ -1903,6 +1915,7 @@ pub(crate) fn scan_bytes<'a>(
         main_bytes,
         &census,
         e5_record_range.is_some(),
+        declares_product_without_part(&data),
     )?;
 
     Ok(ContainerScan {

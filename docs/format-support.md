@@ -460,6 +460,7 @@ See the [format specification](formats/siemens_nx.md), [coverage contract](forma
 | `catia:zero-entity`               | L1                     | none  |
 | `catia:float-packed-inner-no-fbb` | L1                     | none  |
 | `catia:inner-no-directory`        | L1                     | none  |
+| `catia:product-structure`         | detected               | none  |
 | `catia:unknown`                   | unclassified-recovered | none  |
 
 <!-- /generated: dialects catia -->

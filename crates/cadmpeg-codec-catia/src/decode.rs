@@ -3722,7 +3722,8 @@ fn finish_decode(
         refusal,
         &mut report.losses,
     )?;
-    if component_files.is_some() && ir.geometry.bodies.is_empty() {
+    let product_document = scan.variant == crate::variant::Variant::ProductStructure;
+    if (component_files.is_some() || product_document) && ir.geometry.bodies.is_empty() {
         let absent = [
             CatiaLossCode::GeometryBrepNotTransferred.kind(),
             CatiaLossCode::TopologyGraphNotBuilt.kind(),

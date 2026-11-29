@@ -1,0 +1,2226 @@
+{
+  "ir": {
+    "design": {
+      "arrangements": [],
+      "configurations": [],
+      "containers": [],
+      "evaluations": [],
+      "features": [],
+      "names": [],
+      "parameters": [],
+      "scopes": [],
+      "sheet_metal_rules": [],
+      "sketch_constraints": [],
+      "sketch_entities": [],
+      "sketches": [],
+      "spatial_sketch_constraints": [],
+      "spatial_sketch_entities": [],
+      "spatial_sketches": [],
+      "spreadsheets": []
+    },
+    "fragment": false,
+    "geometry": {
+      "bodies": [],
+      "coedges": [],
+      "curves": [],
+      "edges": [],
+      "faces": [],
+      "loops": [],
+      "pcurves": [],
+      "points": [],
+      "procedural_curves": [],
+      "procedural_surfaces": [],
+      "regions": [],
+      "shells": [],
+      "subds": [],
+      "surfaces": [],
+      "vertices": []
+    },
+    "ir_version": "11",
+    "model": {
+      "appearance_bindings": [],
+      "appearances": [],
+      "articulations": [],
+      "assets": [],
+      "attributes": [],
+      "colliders": [],
+      "declared_measures": [],
+      "drawings": [],
+      "mass_properties": [],
+      "occurrences": [
+        {
+          "id": "catia:model:occurrence#instance-391-5",
+          "name": "Wheel.1",
+          "native_ref": "catia:outer:entity-record#0000000145",
+          "overrides": [],
+          "prototype": "catia:model:product-definition#document-776865656c2d636f6e7461696e657221-2",
+          "transform": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              10.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              20.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              30.0
+            ]
+          ]
+        },
+        {
+          "id": "catia:model:occurrence#instance-391-8",
+          "name": "Frame.1",
+          "native_ref": "catia:outer:entity-record#0000000265",
+          "overrides": [],
+          "prototype": "catia:model:product-definition#component-391-8"
+        },
+        {
+          "id": "catia:model:occurrence#instance-391-9",
+          "name": "Bolt.1",
+          "native_ref": "catia:outer:entity-record#0000000302",
+          "overrides": [],
+          "prototype": "catia:model:product-definition#document-626f6c742d636f6e7461696e65722121-2",
+          "transform": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ]
+          ]
+        }
+      ],
+      "physical_materials": [],
+      "physics_scenes": [],
+      "pmi": [],
+      "point_clouds": [],
+      "presentation_documents": [],
+      "presentation_layers": [],
+      "product_definitions": [
+        {
+          "bodies": [],
+          "bom_properties": {},
+          "id": "catia:model:product-definition#component-391-8",
+          "instance_bodies": [],
+          "kind": "assembly",
+          "native_ref": "catia:outer:entity-record#0000000265",
+          "occurrences": [
+            "catia:model:occurrence#instance-391-9"
+          ],
+          "storage": {
+            "kind": "embedded"
+          }
+        },
+        {
+          "bodies": [],
+          "bom_properties": {},
+          "id": "catia:model:product-definition#document-626f6c742d636f6e7461696e65722121-2",
+          "instance_bodies": [],
+          "occurrences": [],
+          "storage": {
+            "document_id": "626f6c742d636f6e7461696e65722121",
+            "kind": "external",
+            "object": "2"
+          }
+        },
+        {
+          "bodies": [],
+          "bom_properties": {},
+          "id": "catia:model:product-definition#document-776865656c2d636f6e7461696e657221-2",
+          "instance_bodies": [],
+          "occurrences": [],
+          "storage": {
+            "document_id": "776865656c2d636f6e7461696e657221",
+            "kind": "external",
+            "object": "2"
+          }
+        },
+        {
+          "bodies": [],
+          "bom_properties": {},
+          "id": "catia:model:product-definition#root",
+          "instance_bodies": [],
+          "kind": "assembly",
+          "occurrences": [
+            "catia:model:occurrence#instance-391-5",
+            "catia:model:occurrence#instance-391-8"
+          ],
+          "part_number": "PN-ROOT",
+          "storage": {
+            "document": {
+              "document_id": "726f6f742d636f6e7461696e65722121",
+              "object": "2"
+            },
+            "kind": "file"
+          }
+        }
+      ],
+      "rigid_bodies": [],
+      "semantic_annotations": [],
+      "solver_settings": [],
+      "tessellations": [],
+      "view_presentations": []
+    },
+    "native": {
+      "catia": {
+        "alias_rows": [],
+        "catalog_entries": [
+          {
+            "byte_offset": 595,
+            "id": "catia:outer:catalog-entry#0000000595",
+            "ordinal": 0,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "CATCatalogManager"
+          },
+          {
+            "byte_offset": 613,
+            "id": "catia:outer:catalog-entry#0000000613",
+            "ordinal": 1,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "catalogManager"
+          },
+          {
+            "byte_offset": 628,
+            "id": "catia:outer:catalog-entry#0000000628",
+            "ordinal": 2,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "catalogLinks"
+          },
+          {
+            "byte_offset": 641,
+            "id": "catia:outer:catalog-entry#0000000641",
+            "ordinal": 3,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": ""
+          },
+          {
+            "byte_offset": 642,
+            "id": "catia:outer:catalog-entry#0000000642",
+            "ordinal": 4,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "ASMPRODUCT"
+          },
+          {
+            "byte_offset": 653,
+            "id": "catia:outer:catalog-entry#0000000653",
+            "ordinal": 5,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "ASMProduct"
+          },
+          {
+            "byte_offset": 664,
+            "id": "catia:outer:catalog-entry#0000000664",
+            "ordinal": 6,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "_Component"
+          },
+          {
+            "byte_offset": 675,
+            "id": "catia:outer:catalog-entry#0000000675",
+            "ordinal": 7,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "_BagRepsList"
+          },
+          {
+            "byte_offset": 688,
+            "id": "catia:outer:catalog-entry#0000000688",
+            "ordinal": 8,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "_PartNumber"
+          },
+          {
+            "byte_offset": 700,
+            "id": "catia:outer:catalog-entry#0000000700",
+            "ordinal": 9,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "PN-ROOT"
+          },
+          {
+            "byte_offset": 708,
+            "id": "catia:outer:catalog-entry#0000000708",
+            "ordinal": 10,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "_InstanceName"
+          },
+          {
+            "byte_offset": 722,
+            "id": "catia:outer:catalog-entry#0000000722",
+            "ordinal": 11,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "Wheel.1"
+          },
+          {
+            "byte_offset": 730,
+            "id": "catia:outer:catalog-entry#0000000730",
+            "ordinal": 12,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "PRDBAGREP"
+          },
+          {
+            "byte_offset": 740,
+            "id": "catia:outer:catalog-entry#0000000740",
+            "ordinal": 13,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "3DIC"
+          },
+          {
+            "byte_offset": 745,
+            "id": "catia:outer:catalog-entry#0000000745",
+            "ordinal": 14,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "_Position"
+          },
+          {
+            "byte_offset": 755,
+            "id": "catia:outer:catalog-entry#0000000755",
+            "ordinal": 15,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "Frame.1"
+          },
+          {
+            "byte_offset": 763,
+            "id": "catia:outer:catalog-entry#0000000763",
+            "ordinal": 16,
+            "parent": "catia:outer:catalog#0000000588",
+            "value": "Bolt.1"
+          }
+        ],
+        "catalogs": [
+          {
+            "byte_len": 182,
+            "byte_offset": 588,
+            "entries": [],
+            "id": "catia:outer:catalog#0000000588"
+          }
+        ],
+        "consolidated_a5_charts": [],
+        "consolidated_a_class25_maps": [],
+        "consolidated_chamfers": [],
+        "consolidated_circles": [],
+        "consolidated_class5b5c_records": [],
+        "consolidated_class60_records": [],
+        "consolidated_class61_records": [],
+        "consolidated_cones": [],
+        "consolidated_cylinders": [],
+        "consolidated_domain_relations": [],
+        "consolidated_edge_nodes": [],
+        "consolidated_edge_runs": [],
+        "consolidated_four_reference_edges": [],
+        "consolidated_line_profiles": [],
+        "consolidated_owner_packets": [],
+        "consolidated_parameter_points": [],
+        "consolidated_pcurves": [],
+        "consolidated_plane_carriers": [],
+        "consolidated_reference_lists": [],
+        "consolidated_revolutions": [],
+        "consolidated_rolling_ball_constructions": [],
+        "consolidated_rolling_ball_continuations": [],
+        "consolidated_spheres": [],
+        "consolidated_tori": [],
+        "consolidated_vertex_identities": [],
+        "design_objects": [
+          {
+            "fields": [
+              "catia:outer:object-record#0000000397"
+            ],
+            "first_field_byte_offset": 397,
+            "id": "catia:outer:design-object#0000000391-0000000002",
+            "ordinal": 0,
+            "owner_entity_id": 2,
+            "owner_record": "catia:outer:object-record#0000000397",
+            "parent": "catia:outer:object-graph#0000000391",
+            "relations": [
+              {
+                "source": {
+                  "Payload": {
+                    "container": "Field",
+                    "payload_offset": 2
+                  }
+                },
+                "source_field": "catia:outer:object-record#0000000397",
+                "target_class": {
+                  "entry": "catia:outer:catalog-entry#0000000641",
+                  "name": ""
+                },
+                "target_design_object": "catia:outer:design-object#0000000391-0000000003",
+                "target_entity_id": 6,
+                "target_field": "catia:outer:object-record#0000000476"
+              },
+              {
+                "source": {
+                  "Payload": {
+                    "container": "Field",
+                    "payload_offset": 4
+                  }
+                },
+                "source_field": "catia:outer:object-record#0000000397",
+                "target_entity_id": 9,
+                "target_field": "catia:outer:object-record#0000000515"
+              }
+            ]
+          },
+          {
+            "field_classes": [
+              {
+                "entry": "catia:outer:catalog-entry#0000000641",
+                "name": ""
+              }
+            ],
+            "fields": [
+              "catia:outer:object-record#0000000476",
+              "catia:outer:object-record#0000000493",
+              "catia:outer:object-record#0000000571"
+            ],
+            "first_field_byte_offset": 476,
+            "id": "catia:outer:design-object#0000000391-0000000003",
+            "ordinal": 1,
+            "owner_entity_id": 3,
+            "parent": "catia:outer:object-graph#0000000391",
+            "relations": [
+              {
+                "source": {
+                  "Payload": {
+                    "container": "Field",
+                    "payload_offset": 2
+                  }
+                },
+                "source_class": {
+                  "entry": "catia:outer:catalog-entry#0000000641",
+                  "name": ""
+                },
+                "source_field": "catia:outer:object-record#0000000493",
+                "target_class": {
+                  "entry": "catia:outer:catalog-entry#0000000641",
+                  "name": ""
+                },
+                "target_design_object": "catia:outer:design-object#0000000391-0000000003",
+                "target_entity_id": 10,
+                "target_field": "catia:outer:object-record#0000000571"
+              }
+            ]
+          }
+        ],
+        "e5_curve_supports": [],
+        "e5_edges": [],
+        "e5_nurbs_limit_programs": [],
+        "entity_records": [
+          {
+            "byte_len": 37,
+            "byte_offset": 108,
+            "compact_class": {
+              "entry": "catia:outer:catalog-entry#0000000642",
+              "name": "ASMPRODUCT",
+              "ordinal": 4,
+              "token": {
+                "Tag": 56
+              }
+            },
+            "definition_len": 15,
+            "definition_prefix": "00043839",
+            "definition_suffix": "",
+            "entity_id": 2,
+            "id": "catia:outer:entity-record#0000000108",
+            "lead": 0,
+            "object_graph": "catia:outer:object-graph#0000000391",
+            "object_record": "catia:outer:object-record#0000000397",
+            "ordinal": 0,
+            "record_suffix": "",
+            "value_fields": [
+              {
+                "Literal": {
+                  "offset": 0,
+                  "value": 60
+                }
+              },
+              {
+                "Atom": {
+                  "offset": 1,
+                  "value": 2,
+                  "width": 1
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 2
+                }
+              },
+              {
+                "Atom": {
+                  "offset": 3,
+                  "value": 65,
+                  "width": 1
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 4,
+                  "value": 18
+                }
+              },
+              {
+                "Separator": {
+                  "offset": 5
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 6,
+                  "value": 61
+                }
+              },
+              {
+                "Terminator": {
+                  "offset": 7
+                }
+              },
+              {
+                "Terminator": {
+                  "offset": 8
+                }
+              }
+            ],
+            "value_len": 15,
+            "value_payload": "3c82e8c112373dfefe"
+          },
+          {
+            "byte_len": 37,
+            "byte_offset": 145,
+            "definition_len": 15,
+            "definition_prefix": "000d3839",
+            "definition_suffix": "",
+            "entity_id": 5,
+            "id": "catia:outer:entity-record#0000000145",
+            "lead": 0,
+            "object_graph": "catia:outer:object-graph#0000000391",
+            "object_record": "catia:outer:object-record#0000000420",
+            "ordinal": 1,
+            "record_suffix": "",
+            "value_fields": [
+              {
+                "Literal": {
+                  "offset": 0,
+                  "value": 62
+                }
+              },
+              {
+                "Atom": {
+                  "offset": 1,
+                  "value": 2,
+                  "width": 1
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 2
+                }
+              },
+              {
+                "Atom": {
+                  "offset": 3,
+                  "value": 64,
+                  "width": 1
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 4,
+                  "value": 18
+                }
+              },
+              {
+                "Separator": {
+                  "offset": 5
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 6,
+                  "value": 63
+                }
+              },
+              {
+                "Terminator": {
+                  "offset": 7
+                }
+              },
+              {
+                "Terminator": {
+                  "offset": 8
+                }
+              }
+            ],
+            "value_len": 15,
+            "value_payload": "3e82e8c012373ffefe"
+          },
+          {
+            "byte_len": 83,
+            "byte_offset": 182,
+            "definition_len": 15,
+            "definition_prefix": "00014041",
+            "definition_suffix": "",
+            "entity_id": 6,
+            "id": "catia:outer:entity-record#0000000182",
+            "lead": 0,
+            "object_graph": "catia:outer:object-graph#0000000391",
+            "object_record": "catia:outer:object-record#0000000476",
+            "ordinal": 2,
+            "record_suffix": "",
+            "value_fields": [
+              {
+                "Literal": {
+                  "offset": 0,
+                  "value": 66
+                }
+              },
+              {
+                "Atom": {
+                  "offset": 1,
+                  "value": 695,
+                  "width": 2
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 3
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 4,
+                  "value": 244
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 5,
+                  "value": 7
+                }
+              },
+              {
+                "Separator": {
+                  "offset": 6
+                }
+              },
+              {
+                "Atom": {
+                  "offset": 7,
+                  "value": 13,
+                  "width": 1
+                }
+              },
+              {
+                "Atom": {
+                  "offset": 8,
+                  "value": 1,
+                  "width": 1
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 9
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 231,
+                  "offset": 10
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 11
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 230,
+                  "offset": 12
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 13,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 14,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 15,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 16,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 17,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 18,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 19,
+                  "value": 240
+                }
+              },
+              {
+                "Atom": {
+                  "offset": 20,
+                  "value": 63,
+                  "width": 1
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 21
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 22
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 23
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 24
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 231,
+                  "offset": 25
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 230,
+                  "offset": 26
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 27,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 28,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 29,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 30,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 31,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 32,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 33,
+                  "value": 36
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 34,
+                  "value": 64
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 230,
+                  "offset": 35
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 36,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 37,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 38,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 39,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 40,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 41,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 42,
+                  "value": 52
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 43,
+                  "value": 64
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 230,
+                  "offset": 44
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 45,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 46,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 47,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 48,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 49,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 50,
+                  "value": 0
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 51,
+                  "value": 62
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 52,
+                  "value": 64
+                }
+              },
+              {
+                "Terminator": {
+                  "offset": 53
+                }
+              },
+              {
+                "Terminator": {
+                  "offset": 54
+                }
+              }
+            ],
+            "value_len": 61,
+            "value_payload": "42d3b6e8f407378d81e8e7e8e6000000000000f0bfe8e8e8e8e7e60000000000002440e60000000000003440e60000000000003e40fefe"
+          },
+          {
+            "byte_len": 37,
+            "byte_offset": 265,
+            "definition_len": 15,
+            "definition_prefix": "000d3839",
+            "definition_suffix": "",
+            "entity_id": 8,
+            "id": "catia:outer:entity-record#0000000265",
+            "lead": 0,
+            "object_graph": "catia:outer:object-graph#0000000391",
+            "object_record": "catia:outer:object-record#0000000493",
+            "ordinal": 3,
+            "record_suffix": "",
+            "value_fields": [
+              {
+                "Literal": {
+                  "offset": 0,
+                  "value": 62
+                }
+              },
+              {
+                "Atom": {
+                  "offset": 1,
+                  "value": 2,
+                  "width": 1
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 2
+                }
+              },
+              {
+                "Atom": {
+                  "offset": 3,
+                  "value": 64,
+                  "width": 1
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 4,
+                  "value": 18
+                }
+              },
+              {
+                "Separator": {
+                  "offset": 5
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 6,
+                  "value": 67
+                }
+              },
+              {
+                "Terminator": {
+                  "offset": 7
+                }
+              },
+              {
+                "Terminator": {
+                  "offset": 8
+                }
+              }
+            ],
+            "value_len": 15,
+            "value_payload": "3e82e8c0123743fefe"
+          },
+          {
+            "byte_len": 37,
+            "byte_offset": 302,
+            "definition_len": 15,
+            "definition_prefix": "000d3839",
+            "definition_suffix": "",
+            "entity_id": 9,
+            "id": "catia:outer:entity-record#0000000302",
+            "lead": 0,
+            "object_graph": "catia:outer:object-graph#0000000391",
+            "object_record": "catia:outer:object-record#0000000515",
+            "ordinal": 4,
+            "record_suffix": "",
+            "value_fields": [
+              {
+                "Literal": {
+                  "offset": 0,
+                  "value": 62
+                }
+              },
+              {
+                "Atom": {
+                  "offset": 1,
+                  "value": 2,
+                  "width": 1
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 2
+                }
+              },
+              {
+                "Atom": {
+                  "offset": 3,
+                  "value": 64,
+                  "width": 1
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 4,
+                  "value": 18
+                }
+              },
+              {
+                "Separator": {
+                  "offset": 5
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 6,
+                  "value": 68
+                }
+              },
+              {
+                "Terminator": {
+                  "offset": 7
+                }
+              },
+              {
+                "Terminator": {
+                  "offset": 8
+                }
+              }
+            ],
+            "value_len": 15,
+            "value_payload": "3e82e8c0123744fefe"
+          },
+          {
+            "byte_len": 51,
+            "byte_offset": 339,
+            "definition_len": 15,
+            "definition_prefix": "00014041",
+            "definition_suffix": "",
+            "entity_id": 10,
+            "id": "catia:outer:entity-record#0000000339",
+            "lead": 0,
+            "object_graph": "catia:outer:object-graph#0000000391",
+            "object_record": "catia:outer:object-record#0000000571",
+            "ordinal": 5,
+            "record_suffix": "",
+            "value_fields": [
+              {
+                "Literal": {
+                  "offset": 0,
+                  "value": 66
+                }
+              },
+              {
+                "Atom": {
+                  "offset": 1,
+                  "value": 695,
+                  "width": 2
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 3
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 4,
+                  "value": 244
+                }
+              },
+              {
+                "Literal": {
+                  "offset": 5,
+                  "value": 7
+                }
+              },
+              {
+                "Separator": {
+                  "offset": 6
+                }
+              },
+              {
+                "Atom": {
+                  "offset": 7,
+                  "value": 13,
+                  "width": 1
+                }
+              },
+              {
+                "Atom": {
+                  "offset": 8,
+                  "value": 1,
+                  "width": 1
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 231,
+                  "offset": 9
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 10
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 11
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 12
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 231,
+                  "offset": 13
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 14
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 15
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 16
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 231,
+                  "offset": 17
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 18
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 19
+                }
+              },
+              {
+                "Opcode": {
+                  "code": 232,
+                  "offset": 20
+                }
+              },
+              {
+                "Terminator": {
+                  "offset": 21
+                }
+              },
+              {
+                "Terminator": {
+                  "offset": 22
+                }
+              }
+            ],
+            "value_len": 29,
+            "value_payload": "42d3b6e8f407378d81e7e8e8e8e7e8e8e8e7e8e8e8fefe"
+          }
+        ],
+        "external_references": [],
+        "feature_containers": [],
+        "finjpl_segments": [],
+        "inline_fields": [],
+        "legacy_entity_runs": [],
+        "object_chamfers": [],
+        "object_graph_records": [
+          {
+            "byte_len": 23,
+            "byte_offset": 397,
+            "class_ref": null,
+            "design_object": "catia:outer:design-object#0000000391-0000000002",
+            "entity_id": 2,
+            "entity_record": "catia:outer:entity-record#0000000108",
+            "head": [
+              {
+                "Lead": 4
+              },
+              "Separator",
+              {
+                "Reference": 2
+              }
+            ],
+            "id": "catia:outer:object-record#0000000397",
+            "lead": 4,
+            "ordinal": 0,
+            "owner": {
+              "Entity": 2
+            },
+            "parent": "catia:outer:object-graph#0000000391",
+            "payload": {
+              "fields": [
+                {
+                  "Scalar": {
+                    "offset": 0,
+                    "tag": 58,
+                    "value": 3
+                  }
+                },
+                {
+                  "Reference": {
+                    "offset": 2,
+                    "value": 6
+                  }
+                },
+                {
+                  "Reference": {
+                    "offset": 4,
+                    "value": 9
+                  }
+                },
+                {
+                  "Atom": {
+                    "offset": 6,
+                    "value": 129
+                  }
+                },
+                "Terminator"
+              ],
+              "size": 8
+            },
+            "references": [
+              {
+                "design_object": "catia:outer:design-object#0000000391-0000000003",
+                "entity_id": 6,
+                "payload_offset": 2,
+                "source": "Field",
+                "target": "catia:outer:object-record#0000000476"
+              },
+              {
+                "entity_id": 9,
+                "payload_offset": 4,
+                "source": "Field",
+                "target": "catia:outer:object-record#0000000515"
+              }
+            ],
+            "storage_ref": null,
+            "subtype": "Mixed"
+          },
+          {
+            "byte_len": 56,
+            "byte_offset": 420,
+            "class_ref": null,
+            "entity_id": 5,
+            "entity_record": "catia:outer:entity-record#0000000145",
+            "head": [
+              {
+                "Lead": 20
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 229
+              },
+              {
+                "Literal": 29
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 17
+              },
+              {
+                "Literal": 3
+              },
+              {
+                "Literal": 119
+              },
+              {
+                "Literal": 104
+              },
+              {
+                "Literal": 101
+              },
+              {
+                "Literal": 101
+              },
+              {
+                "Literal": 108
+              },
+              {
+                "Literal": 45
+              },
+              {
+                "Literal": 99
+              },
+              {
+                "Literal": 111
+              },
+              {
+                "Literal": 110
+              },
+              {
+                "Literal": 116
+              },
+              {
+                "Literal": 97
+              },
+              {
+                "Literal": 105
+              },
+              {
+                "Literal": 110
+              },
+              {
+                "Literal": 101
+              },
+              {
+                "Literal": 114
+              },
+              {
+                "Literal": 33
+              },
+              {
+                "Literal": 7
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 5
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 9
+              },
+              {
+                "Literal": 2
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Reference": 6
+              },
+              {
+                "Reference": 3
+              }
+            ],
+            "id": "catia:outer:object-record#0000000420",
+            "lead": 20,
+            "ordinal": 1,
+            "parent": "catia:outer:object-graph#0000000391",
+            "payload": {
+              "fields": [
+                {
+                  "List": {
+                    "declared_count": 2,
+                    "items": [
+                      {
+                        "Reference": {
+                          "offset": 2,
+                          "value": 7
+                        }
+                      }
+                    ],
+                    "offset": 0
+                  }
+                },
+                "Terminator"
+              ],
+              "size": 6
+            },
+            "storage_ref": null,
+            "subtype": "Mixed"
+          },
+          {
+            "byte_len": 17,
+            "byte_offset": 476,
+            "class_entry": "catia:outer:catalog-entry#0000000641",
+            "class_name": "",
+            "class_ref": 3,
+            "design_object": "catia:outer:design-object#0000000391-0000000003",
+            "entity_id": 6,
+            "entity_record": "catia:outer:entity-record#0000000182",
+            "head": [
+              {
+                "Lead": 20
+              },
+              "Separator",
+              {
+                "Reference": 3
+              },
+              {
+                "Reference": 3
+              }
+            ],
+            "id": "catia:outer:object-record#0000000476",
+            "lead": 20,
+            "ordinal": 2,
+            "owner": {
+              "Entity": 3
+            },
+            "parent": "catia:outer:object-graph#0000000391",
+            "payload": {
+              "fields": [
+                "Terminator"
+              ],
+              "size": 1
+            },
+            "storage_ref": null,
+            "subtype": "Empty"
+          },
+          {
+            "byte_len": 22,
+            "byte_offset": 493,
+            "class_entry": "catia:outer:catalog-entry#0000000641",
+            "class_name": "",
+            "class_ref": 3,
+            "design_object": "catia:outer:design-object#0000000391-0000000003",
+            "entity_id": 8,
+            "entity_record": "catia:outer:entity-record#0000000265",
+            "head": [
+              {
+                "Lead": 20
+              },
+              "Separator",
+              {
+                "Reference": 3
+              },
+              {
+                "Reference": 3
+              }
+            ],
+            "id": "catia:outer:object-record#0000000493",
+            "lead": 20,
+            "ordinal": 3,
+            "owner": {
+              "Entity": 3
+            },
+            "parent": "catia:outer:object-graph#0000000391",
+            "payload": {
+              "fields": [
+                {
+                  "Scalar": {
+                    "offset": 0,
+                    "tag": 58,
+                    "value": 2
+                  }
+                },
+                {
+                  "Reference": {
+                    "offset": 2,
+                    "value": 10
+                  }
+                },
+                {
+                  "Atom": {
+                    "offset": 4,
+                    "value": 129
+                  }
+                },
+                "Terminator"
+              ],
+              "size": 6
+            },
+            "references": [
+              {
+                "design_object": "catia:outer:design-object#0000000391-0000000003",
+                "entity_id": 10,
+                "payload_offset": 2,
+                "source": "Field",
+                "target": "catia:outer:object-record#0000000571"
+              }
+            ],
+            "storage_ref": null,
+            "subtype": "Mixed"
+          },
+          {
+            "byte_len": 56,
+            "byte_offset": 515,
+            "class_ref": null,
+            "entity_id": 9,
+            "entity_record": "catia:outer:entity-record#0000000302",
+            "head": [
+              {
+                "Lead": 20
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 229
+              },
+              {
+                "Literal": 29
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 17
+              },
+              {
+                "Literal": 3
+              },
+              {
+                "Literal": 98
+              },
+              {
+                "Literal": 111
+              },
+              {
+                "Literal": 108
+              },
+              {
+                "Literal": 116
+              },
+              {
+                "Literal": 45
+              },
+              {
+                "Literal": 99
+              },
+              {
+                "Literal": 111
+              },
+              {
+                "Literal": 110
+              },
+              {
+                "Literal": 116
+              },
+              {
+                "Literal": 97
+              },
+              {
+                "Literal": 105
+              },
+              {
+                "Literal": 110
+              },
+              {
+                "Literal": 101
+              },
+              {
+                "Literal": 114
+              },
+              {
+                "Literal": 33
+              },
+              {
+                "Literal": 33
+              },
+              {
+                "Literal": 7
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 5
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 9
+              },
+              {
+                "Literal": 2
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Literal": 0
+              },
+              {
+                "Reference": 6
+              },
+              {
+                "Reference": 3
+              }
+            ],
+            "id": "catia:outer:object-record#0000000515",
+            "lead": 20,
+            "ordinal": 4,
+            "parent": "catia:outer:object-graph#0000000391",
+            "payload": {
+              "fields": [
+                {
+                  "List": {
+                    "declared_count": 2,
+                    "items": [
+                      {
+                        "Reference": {
+                          "offset": 2,
+                          "value": 11
+                        }
+                      }
+                    ],
+                    "offset": 0
+                  }
+                },
+                "Terminator"
+              ],
+              "size": 6
+            },
+            "storage_ref": null,
+            "subtype": "Mixed"
+          },
+          {
+            "byte_len": 17,
+            "byte_offset": 571,
+            "class_entry": "catia:outer:catalog-entry#0000000641",
+            "class_name": "",
+            "class_ref": 3,
+            "design_object": "catia:outer:design-object#0000000391-0000000003",
+            "entity_id": 10,
+            "entity_record": "catia:outer:entity-record#0000000339",
+            "head": [
+              {
+                "Lead": 20
+              },
+              "Separator",
+              {
+                "Reference": 3
+              },
+              {
+                "Reference": 3
+              }
+            ],
+            "id": "catia:outer:object-record#0000000571",
+            "lead": 20,
+            "ordinal": 5,
+            "owner": {
+              "Entity": 3
+            },
+            "parent": "catia:outer:object-graph#0000000391",
+            "payload": {
+              "fields": [
+                "Terminator"
+              ],
+              "size": 1
+            },
+            "storage_ref": null,
+            "subtype": "Empty"
+          }
+        ],
+        "object_graphs": [
+          {
+            "byte_len": 197,
+            "byte_offset": 391,
+            "catalog": "catia:outer:catalog#0000000588",
+            "catalog_byte_offset": 588,
+            "id": "catia:outer:object-graph#0000000391",
+            "records": []
+          }
+        ],
+        "preview_images": [],
+        "reference_signature_cohorts": [],
+        "sampled_parameter_maps": [],
+        "schema_configuration_row_chains": [],
+        "storage_property_members": [],
+        "unknowns": [
+          {
+            "id": "catia:payload:unknown#container",
+            "links": []
+          }
+        ],
+        "value_blocks": [],
+        "value_schema_selections": [],
+        "zero_entity_allocation_edges": [],
+        "zero_entity_edge_strides": [],
+        "zero_entity_oriented_use_pairs": [],
+        "zero_entity_ownership_roots": [],
+        "zero_entity_records": [],
+        "zero_entity_support_runs": [],
+        "zero_entity_vertex_incidences": []
+      }
+    },
+    "scope": {
+      "design": true,
+      "model": true
+    },
+    "source": {
+      "attributes": {},
+      "identity": {
+        "dialects": {
+          "extra": [],
+          "primary": {
+            "admission": {
+              "kind": "admitted"
+            },
+            "declared": {},
+            "dialect": "catia:product-structure"
+          }
+        },
+        "kind": "classified"
+      }
+    },
+    "tolerances": {
+      "angular": 1e-10,
+      "linear": 1e-6
+    },
+    "units": {
+      "angle": "radian",
+      "length": "millimeter",
+      "mass": "kilogram",
+      "time": "second"
+    }
+  },
+  "report": {
+    "coverage": {
+      "ambiguous_formula_parameter_dependency_count": 0,
+      "ambiguous_relation_program_parameter_dependency_count": 0,
+      "classified_design_object_count": 1,
+      "decoded_appearance_packet_count": 0,
+      "decoded_atom_entity_suffix_value_count": 0,
+      "decoded_boolean_parser_version_relation_expression_count": 0,
+      "decoded_classified_constraint_range_source_entity_count": 0,
+      "decoded_classified_formula_expression_entity_count": 0,
+      "decoded_classified_formula_output_entity_count": 0,
+      "decoded_classified_formula_parameter_dependency_candidate_count": 0,
+      "decoded_classified_range_interval_source_entity_count": 0,
+      "decoded_classified_reference_signature_entity_count": 0,
+      "decoded_classified_relation_program_entity_count": 0,
+      "decoded_classified_relation_program_reference_incidence_count": 0,
+      "decoded_classified_relation_program_repeated_entity_count": 0,
+      "decoded_classified_schema_configuration_entity_reference_count": 0,
+      "decoded_classified_schema_configuration_row_chain_terminal_count": 0,
+      "decoded_compact_entity_value_packet_count": 0,
+      "decoded_complete_schema_configuration_row_chain_count": 0,
+      "decoded_complex_constraint_range_count": 0,
+      "decoded_consolidated_chamfer_count": 0,
+      "decoded_consolidated_chamfer_parameter_point_count": 0,
+      "decoded_consolidated_circle_count": 0,
+      "decoded_consolidated_class60_record_count": 0,
+      "decoded_consolidated_class61_record_count": 0,
+      "decoded_consolidated_cone_count": 0,
+      "decoded_consolidated_cylinder_count": 0,
+      "decoded_consolidated_edge_run_count": 0,
+      "decoded_consolidated_edge_run_endpoint_locus_count": 0,
+      "decoded_consolidated_edge_run_shared_locus_count": 0,
+      "decoded_consolidated_edge_run_support_binding_count": 0,
+      "decoded_consolidated_line_profile_count": 0,
+      "decoded_consolidated_parameter_point_count": 0,
+      "decoded_consolidated_pcurve_count": 0,
+      "decoded_consolidated_plane_carrier_count": 0,
+      "decoded_consolidated_reference_list_count": 0,
+      "decoded_consolidated_revolution_count": 0,
+      "decoded_consolidated_sphere_count": 0,
+      "decoded_consolidated_torus_count": 0,
+      "decoded_constraint_range_count": 0,
+      "decoded_constraint_range_incoming_payload_reference_count": 0,
+      "decoded_constraint_range_incoming_reference_count": 0,
+      "decoded_constraint_range_incoming_storage_reference_count": 0,
+      "decoded_control_e8_entity_suffix_value_count": 0,
+      "decoded_control_e9_entity_suffix_value_count": 0,
+      "decoded_control_entity_suffix_value_count": 0,
+      "decoded_definition_chain_atom_count": 0,
+      "decoded_definition_chain_control_count": 0,
+      "decoded_definition_chain_evaluation_count": 0,
+      "decoded_definition_chain_schema_selector_count": 0,
+      "decoded_definition_chain_separator_count": 0,
+      "decoded_definition_chain_value_count": 0,
+      "decoded_definition_schema_selection_count": 0,
+      "decoded_definition_value_count": 0,
+      "decoded_design_field_count": 4,
+      "decoded_design_object_count": 2,
+      "decoded_design_object_owner_link_count": 0,
+      "decoded_design_object_relation_count": 3,
+      "decoded_design_parallel_reference_cell_count": 0,
+      "decoded_design_parallel_reference_classified_cell_count": 0,
+      "decoded_design_parallel_reference_classified_column_count": 0,
+      "decoded_design_parallel_reference_column_count": 0,
+      "decoded_design_parallel_reference_matched_row_count": 0,
+      "decoded_design_parallel_reference_null_cell_count": 0,
+      "decoded_design_parallel_reference_resolved_cell_count": 0,
+      "decoded_design_parallel_reference_row_count": 0,
+      "decoded_design_parallel_reference_table_count": 0,
+      "decoded_design_reflexive_field_relation_count": 0,
+      "decoded_design_same_object_relation_count": 1,
+      "decoded_design_unowned_field_relation_count": 1,
+      "decoded_dimension_constraint_range_count": 0,
+      "decoded_distinct_relation_program_input_entity_count": 0,
+      "decoded_entity_value_field_count": 112,
+      "decoded_entity_value_schema_selection_count": 0,
+      "decoded_escaped_word_entity_suffix_count": 0,
+      "decoded_evaluated_constraint_range_count": 0,
+      "decoded_evaluated_definition_chain_count": 0,
+      "decoded_fixed_fe_f6_entity_suffix_count": 0,
+      "decoded_formula_parameter_dependency_candidate_count": 0,
+      "decoded_formula_parameter_dependency_count": 0,
+      "decoded_formula_referenced_relation_expression_count": 0,
+      "decoded_formula_relation_count": 0,
+      "decoded_instanced_relation_expression_count": 0,
+      "decoded_layout_entity_value_packet_count": 0,
+      "decoded_lead12_relation_program_instance_count": 0,
+      "decoded_lead12_relation_program_paramout_context_entity_count": 0,
+      "decoded_lead54_relation_program_instance_count": 0,
+      "decoded_legacy_asynchronous_relation_count": 0,
+      "decoded_legacy_directory_bound_schema_program_count": 0,
+      "decoded_legacy_e3_role_tail_text_field_count": 0,
+      "decoded_legacy_entity_identity_count": 0,
+      "decoded_legacy_entity_run_count": 0,
+      "decoded_legacy_evaluated_value_name_count": 0,
+      "decoded_legacy_identity_lead_81_count": 0,
+      "decoded_legacy_identity_lead_82_count": 0,
+      "decoded_legacy_identity_lead_e5_count": 0,
+      "decoded_legacy_identity_lead_fd_count": 0,
+      "decoded_legacy_integer_value_count": 0,
+      "decoded_legacy_literal_type_descriptor_count": 0,
+      "decoded_legacy_named_integer_value_count": 0,
+      "decoded_legacy_named_scalar_value_count": 0,
+      "decoded_legacy_named_string_value_count": 0,
+      "decoded_legacy_parameter_relation_count": 0,
+      "decoded_legacy_relation_count": 0,
+      "decoded_legacy_role_field_binding_count": 0,
+      "decoded_legacy_role_selector_count": 0,
+      "decoded_legacy_role_text_field_count": 0,
+      "decoded_legacy_scalar_value_count": 0,
+      "decoded_legacy_schema_field_count": 0,
+      "decoded_legacy_schema_identifier_count": 0,
+      "decoded_legacy_schema_program_count": 0,
+      "decoded_legacy_selected_role_count": 0,
+      "decoded_legacy_string_value_count": 0,
+      "decoded_legacy_synchronous_relation_count": 0,
+      "decoded_legacy_synchronous_state_count": 0,
+      "decoded_legacy_text_field_count": 0,
+      "decoded_legacy_type_descriptor_count": 0,
+      "decoded_legacy_vendor_footer_schema_program_count": 0,
+      "decoded_multi_member_reference_signature_cohort_count": 0,
+      "decoded_null_formula_output_count": 0,
+      "decoded_null_lead12_relation_program_context_entity_count": 0,
+      "decoded_null_lead54_relation_program_trailing_entity_count": 0,
+      "decoded_null_object_record_reference_count": 0,
+      "decoded_null_reference_signature_entity_count": 0,
+      "decoded_null_relation_program_instance_count": 0,
+      "decoded_null_relation_program_output_count": 0,
+      "decoded_null_relation_program_reference_incidence_count": 0,
+      "decoded_null_relation_program_repeated_reference_count": 0,
+      "decoded_null_schema_configuration_entity_reference_count": 0,
+      "decoded_null_schema_configuration_row_chain_terminal_count": 0,
+      "decoded_null_schema_configuration_row_class_count": 0,
+      "decoded_null_schema_configuration_row_successor_count": 0,
+      "decoded_numeric_entity_value_packet_count": 0,
+      "decoded_numeric_entity_value_pair_count": 0,
+      "decoded_object_graph_count": 1,
+      "decoded_object_record_count": 6,
+      "decoded_object_record_reference_count": 3,
+      "decoded_opened_boolean_parser_version_relation_expression_count": 0,
+      "decoded_ordered_schema_configuration_row_link_count": 0,
+      "decoded_other_lead12_relation_program_context_class_count": 0,
+      "decoded_other_relation_program_instance_count": 0,
+      "decoded_owned_definition_value_count": 0,
+      "decoded_paged_atom_state_01_entity_suffix_count": 0,
+      "decoded_parameter_value_count": 0,
+      "decoded_parser_version_relation_expression_count": 0,
+      "decoded_placeholder_state_relation_expression_count": 0,
+      "decoded_program_referenced_relation_expression_count": 0,
+      "decoded_range_interval_count": 0,
+      "decoded_range_interval_finite_slot_count": 0,
+      "decoded_range_interval_incoming_payload_reference_count": 0,
+      "decoded_range_interval_incoming_reference_count": 0,
+      "decoded_range_interval_incoming_storage_reference_count": 0,
+      "decoded_range_interval_no_slot_count": 0,
+      "decoded_range_interval_nominal_count": 0,
+      "decoded_range_interval_unset_slot_count": 0,
+      "decoded_reference_signature_cohort_count": 0,
+      "decoded_reference_signature_cohort_member_count": 0,
+      "decoded_reference_signature_count": 0,
+      "decoded_reference_signature_instruction_count": 0,
+      "decoded_reference_signature_prefix_atom_2_count": 0,
+      "decoded_reference_signature_prefix_atom_35_count": 0,
+      "decoded_reference_signature_token_count": 0,
+      "decoded_referenced_relation_expression_count": 0,
+      "decoded_relation_expression_count": 0,
+      "decoded_relation_expression_program_instance_count": 0,
+      "decoded_relation_program_instance_count": 0,
+      "decoded_relation_program_output_count": 0,
+      "decoded_relation_program_parameter_dependency_count": 0,
+      "decoded_relation_program_reference_incidence_count": 0,
+      "decoded_repeated_reference_schema_selection_count": 0,
+      "decoded_repeated_reference_suffix_count": 0,
+      "decoded_resolved_formula_output_count": 0,
+      "decoded_resolved_formula_parameter_dependency_count": 0,
+      "decoded_resolved_lead12_relation_program_context_entity_count": 0,
+      "decoded_resolved_lead54_relation_program_trailing_entity_count": 0,
+      "decoded_resolved_object_record_reference_count": 3,
+      "decoded_resolved_reference_signature_entity_count": 0,
+      "decoded_resolved_relation_program_input_count": 0,
+      "decoded_resolved_relation_program_input_instance_count": 0,
+      "decoded_resolved_relation_program_instance_count": 0,
+      "decoded_resolved_relation_program_output_count": 0,
+      "decoded_resolved_relation_program_parameter_dependency_count": 0,
+      "decoded_resolved_relation_program_reference_incidence_count": 0,
+      "decoded_resolved_relation_program_repeated_reference_count": 0,
+      "decoded_resolved_schema_configuration_entity_reference_count": 0,
+      "decoded_resolved_schema_configuration_row_chain_terminal_count": 0,
+      "decoded_resolved_schema_configuration_row_class_count": 0,
+      "decoded_resolved_schema_configuration_row_successor_count": 0,
+      "decoded_scalar_entity_suffix_value_count": 0,
+      "decoded_schema_configuration_record_count": 0,
+      "decoded_schema_configuration_row_intervening_entity_count": 0,
+      "decoded_schema_configuration_row_intervening_schema_configuration_count": 0,
+      "decoded_schema_configuration_row_link_count": 0,
+      "decoded_schema_configuration_row_source_interval_chain_count": 0,
+      "decoded_schema_configuration_selector_count": 0,
+      "decoded_schema_selected_atom_entity_suffix_value_count": 0,
+      "decoded_schema_selected_control_entity_suffix_value_count": 0,
+      "decoded_schema_selected_entity_suffix_value_count": 0,
+      "decoded_schema_selected_evaluation_entity_suffix_value_count": 0,
+      "decoded_schema_selected_reference_signature_cohort_count": 0,
+      "decoded_schema_selected_schema_entity_suffix_value_count": 0,
+      "decoded_schema_selected_separator_entity_suffix_value_count": 0,
+      "decoded_separator_entity_suffix_value_count": 0,
+      "decoded_storage_record_link_count": 0,
+      "decoded_structurally_owned_definition_chain_evaluation_count": 0,
+      "decoded_structurally_owned_definition_chain_value_count": 0,
+      "decoded_token_8149_entity_suffix_count": 0,
+      "decoded_typed_relation_expression_count": 0,
+      "decoded_typed_relation_program_instance_count": 0,
+      "decoded_unassigned_definition_chain_evaluation_count": 0,
+      "decoded_unassigned_definition_chain_value_count": 0,
+      "decoded_unassigned_object_owner_slot_count": 0,
+      "decoded_unresolved_reference_signature_entity_count": 0,
+      "decoded_unset_constraint_range_count": 0,
+      "decoded_unset_definition_chain_count": 0,
+      "decoded_unset_entity_suffix_value_count": 0,
+      "decoded_untyped_relation_expression_count": 0,
+      "decoded_value_block_count": 0,
+      "decoded_value_field_count": 0,
+      "decoded_value_schema_selection_count": 0,
+      "decoded_wide_prefix_entity_suffix_value_count": 0,
+      "decoded_zero_entity_allocation_edge_count": 0,
+      "decoded_zero_entity_bound_edge_stride_record_count": 0,
+      "decoded_zero_entity_bound_support_member_count": 0,
+      "decoded_zero_entity_edge_stride_allocation_count": 0,
+      "decoded_zero_entity_edge_stride_count": 0,
+      "decoded_zero_entity_edge_stride_topology_distance_count": 0,
+      "decoded_zero_entity_edge_stride_vertex_owner_distance_count": 0,
+      "decoded_zero_entity_face_bound_support_run_count": 0,
+      "decoded_zero_entity_face_terminal_control_03_count": 0,
+      "decoded_zero_entity_face_terminal_control_05_count": 0,
+      "decoded_zero_entity_forward_loop_member_count": 0,
+      "decoded_zero_entity_loop_class_41_count": 0,
+      "decoded_zero_entity_loop_class_50_count": 0,
+      "decoded_zero_entity_loop_class_c1_count": 0,
+      "decoded_zero_entity_loop_record_count": 0,
+      "decoded_zero_entity_loop_terminal_count": 0,
+      "decoded_zero_entity_model_endpoint_pair_count": 0,
+      "decoded_zero_entity_model_midpoint_count": 0,
+      "decoded_zero_entity_oriented_loop_member_count": 0,
+      "decoded_zero_entity_oriented_model_endpoint_pair_count": 0,
+      "decoded_zero_entity_oriented_use_allocation_count": 0,
+      "decoded_zero_entity_oriented_use_count": 0,
+      "decoded_zero_entity_oriented_use_pair_count": 0,
+      "decoded_zero_entity_record_count": 0,
+      "decoded_zero_entity_reversed_loop_member_count": 0,
+      "decoded_zero_entity_support_model_construction_count": 0,
+      "decoded_zero_entity_support_model_curve_count": 0,
+      "decoded_zero_entity_support_occurrence_count": 0,
+      "decoded_zero_entity_support_pcurve_count": 0,
+      "decoded_zero_entity_support_run_count": 0,
+      "decoded_zero_entity_uv_endpoint_pair_count": 0,
+      "decoded_zero_entity_vertex_incidence_allocation_count": 0,
+      "decoded_zero_entity_vertex_incidence_count": 0,
+      "decoded_zero_entity_vertex_owner_binding_count": 0,
+      "fully_resolved_consolidated_edge_run_count": 0,
+      "modeling_object_graph_count": 1,
+      "modeling_object_record_count": 6,
+      "multiply_referenced_constraint_range_count": 0,
+      "multiply_referenced_range_interval_count": 0,
+      "partially_resolved_consolidated_edge_run_count": 0,
+      "retained_unscoped_object_graph_count": 0,
+      "retained_unscoped_object_record_count": 0,
+      "transferred_appearance_asset_count": 0,
+      "transferred_appearance_binding_count": 0,
+      "transferred_configuration_count": 0,
+      "transferred_consolidated_line_profile_count": 0,
+      "transferred_consolidated_revolution_count": 0,
+      "transferred_definition_chain_parameter_count": 0,
+      "transferred_feature_count": 0,
+      "transferred_feature_parent_count": 0,
+      "transferred_formula_design_record_count": 0,
+      "transferred_legacy_formula_count": 0,
+      "transferred_legacy_parameter_count": 0,
+      "transferred_legacy_selector_parameter_count": 0,
+      "transferred_parameter_count": 0,
+      "transferred_principal_plane_record_count": 0,
+      "transferred_relation_program_input_parameter_count": 0,
+      "transferred_sketch_constraint_count": 0,
+      "transferred_sketch_count": 0,
+      "transferred_sketch_entity_count": 0,
+      "unclassified_constraint_range_source_entity_count": 0,
+      "unclassified_design_parallel_reference_cell_count": 0,
+      "unclassified_design_parallel_reference_column_count": 0,
+      "unclassified_formula_expression_entity_count": 0,
+      "unclassified_formula_output_entity_count": 0,
+      "unclassified_formula_parameter_dependency_candidate_count": 0,
+      "unclassified_lead12_relation_program_context_entity_count": 0,
+      "unclassified_range_interval_source_entity_count": 0,
+      "unclassified_relation_program_entity_count": 0,
+      "unclassified_relation_program_reference_incidence_count": 0,
+      "unclassified_relation_program_repeated_entity_count": 0,
+      "unclassified_schema_configuration_entity_reference_count": 0,
+      "unclassified_schema_configuration_row_chain_terminal_count": 0,
+      "uniquely_referenced_constraint_range_count": 0,
+      "uniquely_referenced_range_interval_count": 0,
+      "unmatched_design_parallel_reference_row_count": 0,
+      "unreferenced_constraint_range_count": 0,
+      "unreferenced_range_interval_count": 0,
+      "unresolved_appearance_packet_count": 0,
+      "unresolved_consolidated_edge_run_count": 0,
+      "unresolved_definition_chain_evaluation_owner_count": 0,
+      "unresolved_definition_chain_value_owner_count": 0,
+      "unresolved_definition_value_owner_count": 0,
+      "unresolved_design_owner_count": 1,
+      "unresolved_design_parallel_reference_cell_count": 0,
+      "unresolved_design_record_count": 6,
+      "unresolved_formula_output_count": 0,
+      "unresolved_formula_parameter_dependency_count": 0,
+      "unresolved_lead12_relation_program_context_entity_count": 0,
+      "unresolved_lead54_relation_program_trailing_entity_count": 0,
+      "unresolved_object_record_reference_count": 0,
+      "unresolved_relation_program_input_instance_count": 0,
+      "unresolved_relation_program_instance_count": 0,
+      "unresolved_relation_program_output_count": 0,
+      "unresolved_relation_program_parameter_dependency_count": 0,
+      "unresolved_relation_program_reference_incidence_count": 0,
+      "unresolved_relation_program_repeated_reference_count": 0,
+      "unresolved_schema_configuration_entity_reference_count": 0,
+      "unresolved_schema_configuration_row_chain_terminal_count": 0,
+      "unresolved_schema_configuration_row_class_count": 0,
+      "unresolved_schema_configuration_row_order_count": 0,
+      "unresolved_schema_configuration_row_successor_count": 0,
+      "unresolved_storage_record_count": 0,
+      "unresolved_unreferenced_relation_expression_count": 0
+    },
+    "identity": {
+      "dialects": {
+        "extra": [],
+        "primary": {
+          "admission": {
+            "kind": "admitted"
+          },
+          "declared": {},
+          "dialect": "catia:product-structure"
+        }
+      },
+      "kind": "classified"
+    },
+    "losses": [
+      {
+        "code": {
+          "kind": "namespaced",
+          "value": {
+            "code": "history.object-records-unresolved",
+            "kind": "feature_history_retained",
+            "namespace": "catia"
+          }
+        },
+        "message": "CATIA native data retains 2 design object(s), 4 grouped field(s), 6 object-graph field record(s), including 0 with an explicit literal unassigned owner slot, 3 payload reference(s), comprising 3 resolved, 0 terminal-null, and 0 unresolved identities, 112 entity-value field(s), 0 entity-value schema selection(s), 0 complete numeric entity-value pair(s), 0 complete reference-signature packet(s) containing 0 descriptor token(s) and selecting 0 resolved, 0 terminal-null, and 0 unresolved entity incidences, including 0 with a resolved class, 0 embedded numeric entity-value packet(s), 0 compact value packet(s), 0 layout-bearing value packet(s), 0 E9 scalar packet(s), 0 escaped-word entity suffix(es), 0 standalone 8149 suffix token(s), 0 fixed FE-F6 suffix frame(s), 0 paged-atom state-01 suffix(es), 0 scalar entity-suffix value(s), 0 unset entity-suffix value(s), 0 atom entity-suffix value(s), 0 separator entity-suffix value(s), 0 schema-selected atom value(s), 0 schema-selected evaluation(s), 0 schema-selected control value(s), 0 schema-selected separator(s), 0 schema-selected schema value(s), 0 suffix value(s) with resolved schema selectors, 0 suffix value(s) with multi-byte prefix atoms, 0 direct control entity-suffix value(s), comprising 0 E8 and 0 E9 state(s), 0 complete relation expression(s), 0 complete compound relation-program instance(s), comprising 0 lead-12 and 0 lead-54 frames, 0 resolved and 0 unresolved program identities, with 0 resolved and 0 unresolved repeated-reference identities, 0 resolved and 0 unresolved lead-12 context identities, and 0 resolved and 0 unresolved lead-54 trailing identities; 0 select relation-expression programs, 0 select other resolved entities, and those relation-expression instances select 0 distinct expression entity or entities and retain 0 parameter symbol occurrence(s), comprising 0 uniquely resolved and 0 unresolved, including 0 with multiple candidates; 0 typed program instance(s) comprise 0 with complete ordered inputs and 0 with incomplete input binding, retaining 0 resolved input occurrence(s) selecting 0 distinct entity identity or identities; 0 complete schema-configuration Configuration record(s) retain 0 resolved, 0 terminal-null, and 0 unresolved reference identities; 0 complete configrow link(s) retain 0 resolved and 0 terminal-null class identities plus 0 resolved and 0 terminal-null successor identities, with 0 row link(s) in 0 complete chain(s), comprising 0 resolved, 0 terminal-null, and 0 unresolved terminals; 0 source-ordered chain(s) retain 0 entity or entities from the open intervals between rows and successors, including 0 complete schema-configuration Configuration record(s), while 0 row link(s) have unresolved order; 0 complete named parameter value(s), 0 complete source-schema Range interval(s), comprising 0 no-slot production(s), 0 finite nominal(s), 0 finite deviation slot(s), and 0 unset deviation slot(s), 0 complete constraint-range value(s), comprising 0 dimension and 0 complex-constraint range(s), with 0 finite evaluation(s) and 0 unset evaluation(s), 0 definition-bound suffix value(s), including 0 assigned to design objects and 0 without a resolved owner, 0 two-definition chain evaluation(s), comprising 0 finite and 0 unset value(s), with 0 structurally owned and 0 without a resolved structural owner; 0 chain value(s), including 0 evaluation(s), occupy explicit literal unassigned owner slots; 0 complete formula relation(s), comprising 0 resolved, 0 terminal-null, and 0 unresolved output identities, 0 formula parameter symbol occurrence(s), comprising 0 uniquely resolved and 0 unresolved, including 0 with multiple candidates, 0 repeated-reference suffix(es), 0 repeated-reference schema selection(s), 0 definition-schema selection(s), 0 structural owner link(s), and 3 exact outbound design-field relation occurrence(s), including 1 within one design object, 0 reflexive field occurrence(s), and 1 to fields without owner groups; 1 design object(s) have class evidence and 1 owner identity or identities remain unresolved; 0 typed parameter(s), including 0 selected through complete relation-program inputs, 0 exact formula, expression, or parameter field record(s), and 0 exact principal-plane field record(s) transferred, while 6 modeling-scope field record(s) across 2 design object(s), neutral features with unresolved semantics, other parameters, sketch placement, geometry, profiles, constraints, configurations, and re-derivable history remain unresolved; 0 sketch identity record(s) transfer.",
+        "severity": "blocking"
+      },
+      {
+        "code": {
+          "kind": "namespaced",
+          "value": {
+            "code": "assembly.components-external",
+            "kind": "assembly_components_external",
+            "namespace": "catia"
+          }
+        },
+        "message": "2 instance(s) place 2 document(s) that the decode does not open; 0 of them are located beside the input by product container identifier",
+        "severity": "info"
+      },
+      {
+        "code": {
+          "kind": "namespaced",
+          "value": {
+            "code": "assembly.placement-axis-order-assumed",
+            "kind": "decode_diagnostic",
+            "namespace": "catia"
+          }
+        },
+        "message": "1 placement(s) have a rotation that is not symmetric; the nine axis slots are read as the images of the X, Y, and Z axes",
+        "severity": "info"
+      }
+    ],
+    "notes": [
+      "outer V5_CFV2 container: directory offset 770 + length 140 = 910 (file size 910); variant: product document (product container without a part container): product structure decode supported",
+      "outer CATIA_V5 CB0001 directory with 1 stream(s)",
+      "no nested V5_CFV2 sub-container (outer-preamble record families only)",
+      "container-level enumeration; `decode` applies the identified storage family's standard, freeform, E5, zero-entity, or metadata-fallback route"
+    ],
+    "transfer": {
+      "geometry_transferred": false,
+      "kind": "full"
+    },
+    "transfer_ledger": {
+      "entries": []
+    }
+  },
+  "source_fidelity": {
+    "annotations": {
+      "exactness": {
+        "catia:payload:unknown#container": {
+          "entity": "unknown",
+          "fields": {},
+          "kind": "entity"
+        }
+      },
+      "provenance": {
+        "catia:payload:unknown#container": {
+          "offset": 0,
+          "stream": "catia:CATPart",
+          "tag": "catia:product-structure"
+        }
+      }
+    },
+    "codec_digests": {},
+    "content_digest": "<elided: digest over tolerantly compared geometry>",
+    "decode_digest": "16b48280ca19bafe075250f7d85ae003f5f4c9818e73e15df43695a7ecfb34ad",
+    "file_digests": {},
+    "retained_records": {
+      "catia:payload:unknown#container": {
+        "bytes": {
+          "data": "VjVfQ0ZWMgAAAAMCAAAAjAAAAAAAAAAAAQAFAAEAAAABAGwAAgAAAAAAAAAAAAAAAgCBIAAAAAAEAAAAQ0FUUHJvZENvbnQAQ0FURmVhdENvbnQAAwD3AAMAAAByb290LWNvbnRhaW5lciEhfAUlAAAAAHwGDwAAAAAEODnqAgAAAHwHDwAAADyC6MESNz3+/nwFJQAAAAB8Bg8AAAAADTg56gUAAAB8Bw8AAAA+gujAEjc//v58BVMAAAAAfAYPAAAAAAFAQeoGAAAAfAc9AAAAQtO26PQHN42B6Ofo5gAAAAAAAPC/6Ojo6OfmAAAAAAAAJEDmAAAAAAAANEDmAAAAAAAAPkD+/nwFJQAAAAB8Bg8AAAAADTg56ggAAAB8Bw8AAAA+gujAEjdD/v58BSUAAAAAfAYPAAAAAA04OeoJAAAAfAcPAAAAPoLowBI3RP7+fAUzAAAAAHwGDwAAAAABQEHqCgAAAHwHHQAAAELTtuj0BzeNgefo6Ojn6Ojo5+jo6P7+3nwIxQAAAHwJFwAAAAQBgnwKDgAAADqDgYaBiYH+fAk4AAAAFADlHQAAABEDd2hlZWwtY29udGFpbmVyIQcAAAAFAAkCAAAAhoN8CgwAAAA7goGHgf58CREAAAAUAYODfAoHAAAA/nwJFgAAABQBg4N8CgwAAAA6goGKgf58CTgAAAAUAOUdAAAAEQNib2x0LWNvbnRhaW5lciEhBwAAAAUACQIAAACGg3wKDAAAADuCgYuB/nwJEQAAABQBg4N8CgcAAAD+fAK2AAAAkhJDQVRDYXRhbG9nTWFuYWdlcg9jYXRhbG9nTWFuYWdlcg1jYXRhbG9nTGlua3MBC0FTTVBST0RVQ1QLQVNNUHJvZHVjdAtfQ29tcG9uZW50DV9CYWdSZXBzTGlzdAxfUGFydE51bWJlcghQTi1ST09UDl9JbnN0YW5jZU5hbWUIV2hlZWwuMQpQUkRCQUdSRVAFM0RJQwpfUG9zaXRpb24IRnJhbWUuMQdCb2x0LjFDQVRJQV9WNSBDQjAwMDEACgBEAGEAdABhAAAAAAAAAAAAAAAAAAAAAAAAAvIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAABAAAALyAAAC8gAAAAAAAAAAQ0JfX0VORA==",
+          "kind": "inline"
+        },
+        "offset": 0,
+        "stream": "catia:CATPart",
+        "untyped": [
+          "model",
+          "design"
+        ]
+      }
+    },
+    "unrepresented": [
+      "model",
+      "design"
+    ]
+  }
+}
