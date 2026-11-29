@@ -49,8 +49,10 @@ const PRODUCT_CONTAINER_NAME: &[u8] = b"CATProdCont\0";
 /// Bytes from a declaration's class name to its identifier marker: two
 /// class names and their padding.
 const DECLARATION_NAME_SPAN: usize = 256;
-/// Bytes read from the start of a sibling's `Data` stream: its container
-/// declarations.
+/// Bytes read first from the start of a sibling's `Data` stream.
+const FIRST_DECLARATIONS_PEEK: u32 = 1 << 11;
+/// Bytes read from the start of a sibling's `Data` stream when the first
+/// read holds no product container declaration.
 const DECLARATION_PEEK: u32 = 1 << 16;
 /// Largest directory read from a sibling document.
 const MAX_SIBLING_DIRECTORY: u32 = 4 << 20;
@@ -165,14 +167,16 @@ fn sibling_container_id(
     else {
         return Ok(None);
     };
-    Ok(ctx
-        .read_companion_at(
-            None,
-            name,
-            u64::from(data_offset),
-            u64::from(data_length.min(DECLARATION_PEEK)),
-        )?
-        .and_then(|stream| declaration_id(&stream)))
+    for peek in [FIRST_DECLARATIONS_PEEK, DECLARATION_PEEK] {
+        let length = data_length.min(peek);
+        let id = ctx
+            .read_companion_at(None, name, u64::from(data_offset), u64::from(length))?
+            .and_then(|stream| declaration_id(&stream));
+        if id.is_some() || length == data_length {
+            return Ok(id);
+        }
+    }
+    Ok(None)
 }
 
 /// The sibling documents of the decoded input, by product container

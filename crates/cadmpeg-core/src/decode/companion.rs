@@ -125,7 +125,7 @@ impl<'a> DecodeContext<'a> {
 
     /// At most `len` bytes of the file that `path` names, from byte `offset`,
     /// with `len` charged to the input budget. `None` where the range is not
-    /// available.
+    /// available or the remaining input budget is less than `len`.
     pub fn read_companion_at(
         &self,
         anchor: Option<&str>,
@@ -136,6 +136,15 @@ impl<'a> DecodeContext<'a> {
         let Some(companions) = self.companions else {
             return Ok(None);
         };
+        let within_budget = self
+            .policy()
+            .limits
+            .max_input_bytes
+            .checked_sub(self.budget.input_bytes())
+            .is_some_and(|remaining| len <= remaining);
+        if !within_budget {
+            return Ok(None);
+        }
         self.budget.charge_input(len, "read companion file range")?;
         Ok(companions.read_at(anchor, path, offset, len).ok())
     }
