@@ -20,6 +20,7 @@ use crate::wire::bytes::{
     AllocationReferenceEncoding,
 };
 use crate::wire::records::{ConsolidatedFamily, ConsolidatedRecord};
+use orientation::UvCurve;
 
 /// Object-stream family byte of a restated record.
 const B5: u8 = 0xb5;
@@ -71,6 +72,10 @@ pub(in crate::families) fn object_tree(
         supports: HashMap::new(),
         intervals: HashMap::new(),
         implied_directions: HashSet::new(),
+        uv_curves: HashMap::new(),
+        pcurve_surfaces: HashMap::new(),
+        incidence_stations: HashMap::new(),
+        vertex_rosters: Vec::new(),
     };
     tree.supports = tree.pcurve_supports();
     let mut source_faces = 0;
@@ -89,6 +94,8 @@ pub(in crate::families) fn object_tree(
             unrestated_faces.extend(object_id(index));
         }
     }
+    tree.widen_intervals_to_stations();
+    tree.orient_implied_lines();
     let mut restated = tree.restated.into_iter().collect::<Vec<_>>();
     restated.sort_by_key(|(index, _)| *index);
     let records = restated
@@ -165,8 +172,16 @@ struct Restatement<'a> {
     supports: HashMap<usize, usize>,
     /// Restated parameter interval of each pcurve.
     intervals: HashMap<usize, [f64; 2]>,
-    /// Line pcurves whose direction sign is implied.
+    /// Line pcurves whose direction sign is implied and not yet witnessed.
     implied_directions: HashSet<usize>,
+    /// Parameter-space geometry of each restated pcurve.
+    uv_curves: HashMap<usize, UvCurve>,
+    /// Support surface of each restated pcurve.
+    pcurve_surfaces: HashMap<usize, usize>,
+    /// Pcurve stations of each restated class-`06` incidence.
+    incidence_stations: HashMap<usize, Vec<(usize, f64)>>,
+    /// Incidences of each restated class-`05` vertex roster.
+    vertex_rosters: Vec<Vec<usize>>,
     /// Set once the deepest failing production of the current face is counted.
     failure_recorded: bool,
 }
@@ -295,7 +310,7 @@ impl<'a> Restatement<'a> {
         (!loops.is_empty()).then_some(())?;
         self.surface(surface, closure)?;
         for &loop_index in loops {
-            self.loop_(loop_index, surface, closure)?;
+            self.loop_(loop_index, surface, terminal == 0x03, closure)?;
         }
         let mut out = Vec::new();
         push_count(&mut out, references.len())?;
@@ -306,11 +321,17 @@ impl<'a> Restatement<'a> {
         Some(out)
     }
 
-    fn loop_(&mut self, index: usize, surface: usize, closure: &mut Vec<usize>) -> Option<()> {
+    fn loop_(
+        &mut self,
+        index: usize,
+        surface: usize,
+        face_reversed: bool,
+        closure: &mut Vec<usize>,
+    ) -> Option<()> {
         if let Some(restated) = self.visited(index) {
             return restated.then_some(());
         }
-        let record = self.loop_payload(index, surface, closure);
+        let record = self.loop_payload(index, surface, face_reversed, closure);
         let family = record
             .as_ref()
             .map_or(B5, |payload| if payload.len() > 0xff { A8 } else { B5 });
@@ -321,10 +342,19 @@ impl<'a> Restatement<'a> {
         )
     }
 
+    /// Restate a loop of a face; `face_reversed` holds for face terminal
+    /// `03`.
+    ///
+    /// The members run against the face when the face terminal is `03`, and
+    /// also when sense bit `80` is set on a loop whose cycle alone fixes the
+    /// edge senses. The stored sense bits that choose the senses of other
+    /// loops include bit `80`. Members that run against the face are
+    /// restated in reverse order and sense.
     fn loop_payload(
         &mut self,
         index: usize,
         surface: usize,
+        face_reversed: bool,
         closure: &mut Vec<usize>,
     ) -> Option<Vec<u8>> {
         (self.class(index)? == (ConsolidatedFamily::B, 0x62)).then_some(())?;
@@ -342,12 +372,23 @@ impl<'a> Restatement<'a> {
             self.pcurve(member[0], surface, closure)?;
             vertices.push(self.edge(member[1], closure)?);
         }
-        let reversed = loop_edge_reversal(&vertices, packed, sense)?;
+        let senses = loop_edge_reversal(&vertices, packed, sense)?;
+        let backward = face_reversed != (sense & 0x80 != 0 && !senses.stored);
+        let mut reversed = senses.reversed;
+        let mut members = members.chunks_exact(2).collect::<Vec<_>>();
+        if backward {
+            members.reverse();
+            reversed.reverse();
+            for reversed in &mut reversed {
+                *reversed = !*reversed;
+            }
+        }
         let mut out = Vec::new();
         push_count(&mut out, references.len())?;
-        for &reference in &references {
+        for &reference in members.into_iter().flatten() {
             push_ref(&mut out, object_id(reference)?)?;
         }
+        push_ref(&mut out, object_id(loop_surface)?)?;
         push_count(&mut out, edge_count)?;
         out.push(if sense & 0x80 == 0 { 0x05 } else { 0x03 });
         out.push(if sense & 0x10 == 0 { 0x05 } else { 0x03 });
@@ -448,6 +489,7 @@ impl<'a> Restatement<'a> {
             for &member in &members {
                 self.incidence(member, closure)?;
             }
+            self.vertex_rosters.push(members.clone());
             let mut out = Vec::new();
             push_count(&mut out, members.len())?;
             for &member in &members {
@@ -461,12 +503,8 @@ impl<'a> Restatement<'a> {
     /// Restate a class-`06` incidence as `<80+n> curve{n} <80+n>
     /// (<f64le> <compact>){n}`.
     ///
-    /// Explicit incidences store `(<f64le> <compact>){n}` for every reference.
-    /// Selector incidences store one byte of two-bit codes: bits 0-1 and 2-3
-    /// address the last two references and bits 4-5 the reference before
-    /// them; code `1` selects the ending station, `2` the starting station,
-    /// and `0` a station stored as one f64 after the byte, in reference
-    /// order. A reference whose code is `0` with bit `80` set has no station.
+    /// Explicit incidences store `(<f64le> <compact>){n}` for every reference;
+    /// selector incidences code their stations (see `selected_stations`).
     /// The restated incidence keeps the pcurve stations; the edge-curve
     /// wrapper's station does not enter it.
     fn incidence(&mut self, index: usize, closure: &mut Vec<usize>) -> Option<()> {
@@ -483,8 +521,20 @@ impl<'a> Restatement<'a> {
             }
             let stations = explicit_stations(payload.get(at..)?, curves.len())
                 .map(|stations| curves.iter().copied().zip(stations).collect::<Vec<_>>())
-                .or_else(|| self.selected_stations(&curves, payload.get(at..)?))?;
+                .or_else(|| {
+                    let tail = payload.get(at..)?;
+                    self.selected_stations(&curves, tail, true)
+                        .or_else(|| self.selected_stations(&curves, tail, false))
+                });
+            let stations = stations?;
             (!stations.is_empty()).then_some(())?;
+            self.incidence_stations.insert(
+                index,
+                stations
+                    .iter()
+                    .map(|(curve, (parameter, _))| (*curve, *parameter))
+                    .collect(),
+            );
             let mut out = Vec::new();
             push_count(&mut out, stations.len())?;
             for (curve, _) in &stations {
@@ -501,36 +551,68 @@ impl<'a> Restatement<'a> {
     }
 
     /// Pcurve stations of a selector incidence.
-    fn selected_stations(&self, curves: &[usize], tail: &[u8]) -> Option<Vec<SelectedStation>> {
-        let (&selector, explicit) = tail.split_first()?;
-        let count = curves.len();
-        (2..=3).contains(&count).then_some(())?;
-        let code = |slot: usize| -> u8 {
-            let shift = match count - 1 - slot {
-                0 => 2,
-                1 => 0,
-                _ => 4,
-            };
-            selector >> shift & 0x03
+    ///
+    /// The selector byte gives each reference a two-bit code: `1` selects the
+    /// interval end, `2` the start, and `0` an explicit `f64` station, stored
+    /// after the selector in reference order. Of two references, bits `0-1`
+    /// code the first and bits `2-3` the second. Of three, bits `4-5`, `2-3`
+    /// and `0-1` code them in order. Of four, bits `2-3` and `0-1` code the
+    /// second and third and a second byte codes the fourth. Bit `80` gives
+    /// the first reference no station. An explicit station is followed by a
+    /// compact control when `controlled` holds; the two layouts differ in
+    /// length, so at most one consumes the tail.
+    fn selected_stations(
+        &self,
+        curves: &[usize],
+        tail: &[u8],
+        controlled: bool,
+    ) -> Option<Vec<SelectedStation>> {
+        let (&selector, rest) = tail.split_first()?;
+        let unstationed_first = selector & 0x80 != 0;
+        let (codes, explicit) = match curves.len() {
+            2 => (vec![selector & 0x03, selector >> 2 & 0x03], rest),
+            3 => (
+                vec![selector >> 4 & 0x03, selector >> 2 & 0x03, selector & 0x03],
+                rest,
+            ),
+            4 => {
+                let (&second, explicit) = rest.split_first()?;
+                (unstationed_first && selector & 0x30 == 0 && second < 0x04).then_some(())?;
+                (
+                    vec![0x00, selector >> 2 & 0x03, selector & 0x03, second],
+                    explicit,
+                )
+            }
+            _ => return None,
         };
-        let mut explicit = explicit.chunks_exact(8);
+        let mut at = 0;
         let mut stations = Vec::new();
-        for (slot, &curve) in curves.iter().enumerate() {
-            let code = code(slot);
+        for (slot, (&curve, &code)) in curves.iter().zip(&codes).enumerate() {
             let station = match code {
                 0x01 | 0x02 => None,
-                0x00 if slot == 0 && selector & 0x80 != 0 => continue,
-                0x00 => Some(f64_le(explicit.next()?, 0)?.get()),
+                0x00 if slot == 0 && unstationed_first => continue,
+                0x00 => {
+                    let parameter = f64_le(explicit, at)?.get();
+                    at += 8;
+                    if controlled {
+                        let control_start = at;
+                        compact_int(explicit, &mut at)?;
+                        Some((parameter, explicit.get(control_start..at)?.to_vec()))
+                    } else {
+                        Some((parameter, vec![0x01]))
+                    }
+                }
                 _ => return None,
             };
             if matches!(self.class(curve)?, (_, 0x24 | 0x25)) {
                 continue;
             }
             let [start, end] = *self.intervals.get(&curve)?;
-            let parameter = station.unwrap_or(if code == 0x01 { end } else { start });
-            stations.push((curve, (parameter, vec![0x01])));
+            let station =
+                station.unwrap_or_else(|| (if code == 0x01 { end } else { start }, vec![0x01]));
+            stations.push((curve, station));
         }
-        (explicit.next().is_none() && explicit.remainder().is_empty()).then_some(stations)
+        (at == explicit.len()).then_some(stations)
     }
 
     /// The loop surface of every pcurve named by a loop. A pcurve named by
@@ -566,12 +648,17 @@ impl<'a> Restatement<'a> {
     fn curve(&mut self, index: usize, closure: &mut Vec<usize>) -> Option<()> {
         match self.class(index)? {
             (_, 0x24 | 0x25) => self.wrapper(index, closure),
-            (ConsolidatedFamily::B, 0x18 | 0x21) | (_, 0x20) => {
+            (ConsolidatedFamily::B, 0x18 | 0x19 | 0x21) | (_, 0x20) => {
                 if let Some(restated) = self.visited(index) {
                     return restated.then_some(());
                 }
-                match self.supports.get(&index) {
-                    Some(&surface) => self.pcurve(index, surface, closure),
+                let support = self.supports.get(&index).copied().or_else(|| {
+                    self.pcurve_support(index).filter(|&support| {
+                        matches!(self.class(support), Some((_, 0x27..=0x2d | 0x34)))
+                    })
+                });
+                match support {
+                    Some(surface) => self.pcurve(index, surface, closure),
                     None => self.settle(index, closure, None),
                 }
             }
@@ -647,9 +734,13 @@ impl<'a> Restatement<'a> {
         let record = match self.class(index)? {
             (ConsolidatedFamily::B, 0x21) => self.bezier_pcurve(index, surface),
             (ConsolidatedFamily::B, 0x18) => self.line_pcurve(index, surface),
+            (ConsolidatedFamily::B, 0x19) => self.circle_pcurve(index, surface),
             (_, 0x20) => self.jet_pcurve(index, surface),
             _ => None,
         };
+        if record.is_some() {
+            self.pcurve_surfaces.insert(index, surface);
+        }
         self.settle(index, closure, record)
     }
 
@@ -670,6 +761,13 @@ impl<'a> Restatement<'a> {
         if matches!(control, 0x40 | 0x48 | 0x80 | 0x88) {
             self.implied_directions.insert(index);
         }
+        self.uv_curves.insert(
+            index,
+            UvCurve::Line {
+                origin: [u, v],
+                direction: [du, dv],
+            },
+        );
         let mut out = vec![0x81];
         push_ref(&mut out, object_id(surface)?)?;
         out.push(0x01);
@@ -677,10 +775,39 @@ impl<'a> Restatement<'a> {
         Some((B5, 0x18, out))
     }
 
-    /// Restate a class-`20` UV jet on a NURBS support as an `a8 03 20`
-    /// record whose decoded pcurve is kept beside it.
+    /// Restate a circle pcurve `<operand> <cu> <cv> <r> <t0> <t1> 01 <phase>`
+    /// as the `b5 03 19` circle `81 surface <cu> <cv> 05 05 <r> <t0> <t1> <1>
+    /// <phase>`. Control `01` is the positive orientation.
+    fn circle_pcurve(&mut self, index: usize, surface: usize) -> Option<(u8, u8, Vec<u8>)> {
+        let payload = self.payload(index)?;
+        let mut at = 0;
+        compact_int(payload, &mut at)?;
+        let fields = payload.get(at..)?;
+        (fields.len() == 49 && fields.get(40) == Some(&0x01)).then_some(())?;
+        let [center_u, center_v, radius, t0, t1] =
+            crate::wire::bytes::read_f64_array::<5>(fields, 0)?
+                .map(cadmpeg_ir::scalar::FiniteReal::get);
+        let phase = f64_le(fields, 41)?.get();
+        (radius > 0.0 && t0 < t1).then_some(())?;
+        self.intervals.insert(index, [t0, t1]);
+        self.uv_curves.insert(
+            index,
+            UvCurve::Circle {
+                center: [center_u, center_v],
+                radius,
+            },
+        );
+        let mut out = vec![0x81];
+        push_ref(&mut out, object_id(surface)?)?;
+        push_f64s(&mut out, &[center_u, center_v]);
+        out.extend_from_slice(&[0x05, 0x05]);
+        push_f64s(&mut out, &[radius, t0, t1, 1.0, phase]);
+        Some((B5, 0x19, out))
+    }
+
+    /// Restate a class-`20` UV jet as an `a8 03 20` record whose decoded
+    /// pcurve is kept beside it.
     fn jet_pcurve(&mut self, index: usize, surface: usize) -> Option<(u8, u8, Vec<u8>)> {
-        matches!(self.class(surface)?, (_, 0x34)).then_some(())?;
         let record = self.records.get(index)?;
         let jet = crate::wire::records::family_pcurves_from_records(
             self.data,
@@ -692,6 +819,15 @@ impl<'a> Restatement<'a> {
         let object = object_id(index)?;
         let pcurve = restated_jet_pcurve(object, object_id(surface)?, &jet)?;
         self.intervals.insert(index, jet.range.endpoints());
+        self.uv_curves.insert(
+            index,
+            UvCurve::Sites(
+                jet.sites
+                    .iter()
+                    .map(|site| (site.knot.get(), site.point.get()))
+                    .collect(),
+            ),
+        );
         self.jet_pcurves.insert(object, pcurve);
         Some((A8, 0x20, self.payload(index)?.to_vec()))
     }
@@ -729,6 +865,14 @@ impl<'a> Restatement<'a> {
             out.extend_from_slice(poles_and_suffix);
             let span = f64_le(poles_and_suffix, pole_bytes + 10)?.get();
             self.intervals.insert(index, [0.0, span]);
+            let [k0, k1] = crate::wire::bytes::read_f64_array::<2>(knots, 0)?
+                .map(cadmpeg_ir::scalar::FiniteReal::get);
+            let first = crate::wire::bytes::read_f64_array::<2>(poles_and_suffix, 0)?
+                .map(cadmpeg_ir::scalar::FiniteReal::get);
+            let last = crate::wire::bytes::read_f64_array::<2>(poles_and_suffix, pole_bytes - 16)?
+                .map(cadmpeg_ir::scalar::FiniteReal::get);
+            self.uv_curves
+                .insert(index, UvCurve::Sites(vec![(k0, first), (k1, last)]));
             Some((B5, 0x21, out))
         }
     }
@@ -941,8 +1085,8 @@ fn line_chart(control: u8, lane: &[f64]) -> Option<[f64; 6]> {
 /// Direction of an axis line whose record omits the direction sign.
 ///
 /// The record states only the axis. The negative axis direction is the
-/// reading that joins the line to its loop neighbours in nearly every
-/// resolvable occurrence, and it is the reading applied here.
+/// initial reading; a vertex witness can reverse it (see
+/// `Restatement::orient_implied_lines`).
 fn implied_axis(control: u8) -> [f64; 2] {
     if control & 0x80 != 0 {
         [-1.0, 0.0]
@@ -951,14 +1095,23 @@ fn implied_axis(control: u8) -> [f64; 2] {
     }
 }
 
+/// Edge senses of one loop in member order.
+#[derive(Debug, PartialEq, Eq)]
+struct LoopSenses {
+    /// Whether each member traverses its edge from end to start.
+    reversed: Vec<bool>,
+    /// Whether the stored sense bits chose between two closed assignments.
+    stored: bool,
+}
+
 /// Edge traversal senses of one loop.
 ///
 /// The loop's ordered edges and their vertex identities admit at most two
 /// closed head-to-tail assignments. One assignment is taken directly. Two
-/// assignments (a two-edge or one-edge cycle) take the stored sense bit:
-/// bit `3k+2` of the packed lane is set for a forward edge in an unreversed
-/// loop, and sense bit `80` reverses the loop.
-fn loop_edge_reversal(vertices: &[[usize; 2]], packed: &[u8], sense: u8) -> Option<Vec<bool>> {
+/// assignments (a two-edge cycle) take the stored sense bit: bit `3k+2` of
+/// the packed lane is set for a forward edge in an unreversed loop, and
+/// sense bit `80` reverses the loop.
+fn loop_edge_reversal(vertices: &[[usize; 2]], packed: &[u8], sense: u8) -> Option<LoopSenses> {
     let mut solutions = Vec::new();
     for first_reversed in [false, true] {
         let [start, end] = vertices.first()?.map(|vertex| vertex);
@@ -986,7 +1139,10 @@ fn loop_edge_reversal(vertices: &[[usize; 2]], packed: &[u8], sense: u8) -> Opti
         }
     }
     match solutions.len() {
-        1 => solutions.pop(),
+        1 => solutions.pop().map(|reversed| LoopSenses {
+            reversed,
+            stored: false,
+        }),
         2 => {
             let loop_reversed = sense & 0x80 != 0;
             let stored = (0..vertices.len())
@@ -998,11 +1154,19 @@ fn loop_edge_reversal(vertices: &[[usize; 2]], packed: &[u8], sense: u8) -> Opti
                     forward == loop_reversed
                 })
                 .collect::<Vec<_>>();
-            solutions.into_iter().find(|senses| *senses == stored)
+            solutions
+                .into_iter()
+                .find(|senses| *senses == stored)
+                .map(|reversed| LoopSenses {
+                    reversed,
+                    stored: true,
+                })
         }
         _ => None,
     }
 }
+
+mod orientation;
 
 #[cfg(test)]
 mod tests;

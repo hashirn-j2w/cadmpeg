@@ -26,7 +26,10 @@ fn restated_references_use_the_shortest_positional_token() {
 fn a_triangle_loop_has_one_closed_sense_assignment() {
     // Edges (a,b), (c,a), (b,c) close only when every edge is reversed.
     let senses = loop_edge_reversal(&[[1, 2], [3, 1], [2, 3]], &[0x00, 0x00], 0x41);
-    assert_eq!(senses, Some(vec![true, true, true]));
+    assert_eq!(
+        senses.map(|senses| senses.reversed),
+        Some(vec![true, true, true])
+    );
 }
 
 #[test]
@@ -35,12 +38,12 @@ fn a_two_edge_loop_takes_the_stored_sense_bits() {
     let vertices = [[1, 2], [1, 2]];
     // Bit 2 set (edge 0 forward), bit 5 clear (edge 1 reversed).
     assert_eq!(
-        loop_edge_reversal(&vertices, &[0b0000_0100], 0x41),
+        loop_edge_reversal(&vertices, &[0b0000_0100], 0x41).map(|senses| senses.reversed),
         Some(vec![false, true])
     );
     // Sense bit 80 reverses the loop.
     assert_eq!(
-        loop_edge_reversal(&vertices, &[0b0010_0000], 0xc1),
+        loop_edge_reversal(&vertices, &[0b0010_0000], 0xc1).map(|senses| senses.reversed),
         Some(vec![false, true])
     );
 }
@@ -72,4 +75,43 @@ fn restated_analytic_faces_transfer_as_one_complete_graph() {
     .expect("a restated graph");
     assert!(restated.graph.complete);
     assert_eq!(restated.graph.faces.len() + restated.withheld.len(), faces);
+}
+
+#[test]
+fn restated_loops_traverse_each_shared_edge_in_opposite_senses() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/nist-pmi/catia/nist_ftc_07_asme1_rd_ct5290_ra.CATPart");
+    let bytes = std::fs::read(path).expect("read FTC-07");
+    let ctx = cadmpeg_core::decode::test_support::service_decode_context();
+    let scan = crate::container::scan_bytes(&ctx, bytes.as_slice()).expect("scan");
+    let sources = crate::container::consolidated_record_sources(&scan);
+    let records = crate::wire::records::consolidated_records_in_sources(&scan.data, &sources)
+        .expect("records");
+    let mut refusal = crate::nurbs::LaneRefusals::new();
+    let tree = super::object_tree(&scan.data, &records, &mut refusal).expect("tree");
+    // `<80+n> (pcurve edge){m} surface <80+m> <3 framing bytes> (<i16le>{3}){m}`.
+    let mut uses = std::collections::HashMap::<u32, Vec<bool>>::new();
+    for record in tree.records.iter().filter(|record| record.class == 0x62) {
+        let payload = &record.payload;
+        let mut at = 1;
+        let references = (0..payload[0] - 0x80)
+            .map(|_| crate::wire::tokens::object_ref(payload, &mut at, true).expect("reference"))
+            .collect::<Vec<_>>();
+        let members = usize::from(payload[at] - 0x80);
+        at += 4;
+        for (member, edge) in references.chunks_exact(2).map(|pair| pair[1]).enumerate() {
+            let control = &payload[at + 6 * member..at + 6 * member + 2];
+            uses.entry(edge)
+                .or_default()
+                .push(i16::from_le_bytes([control[0], control[1]]) < 0);
+        }
+        assert_eq!(references.len(), 2 * members + 1);
+    }
+    let shared = uses.values().filter(|senses| senses.len() == 2).count();
+    assert!(shared > 0);
+    for (edge, senses) in &uses {
+        if let [first, second] = senses[..] {
+            assert_ne!(first, second, "edge {edge} runs one way in both loops");
+        }
+    }
 }

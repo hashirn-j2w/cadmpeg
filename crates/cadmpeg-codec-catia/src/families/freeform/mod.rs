@@ -394,8 +394,10 @@ pub(super) fn try_decode_freeform_surfaces(
         let mut implied_line_directions = Vec::new();
         let mut withheld_consolidated_faces = Vec::new();
         let mut consolidated_closure_counts = None;
-        let restated_graph = b5_graph.is_none();
-        if restated_graph {
+        // An incomplete native graph does not transfer, so a restated graph
+        // replaces it.
+        let mut restated_graph = false;
+        if b5_graph.as_ref().is_none_or(|graph| !graph.complete) {
             let tree = admitted!(crate::families::consolidated::object_tree::object_tree(
                 &scan.data,
                 &consolidated_records,
@@ -431,8 +433,9 @@ pub(super) fn try_decode_freeform_surfaces(
                 withheld_consolidated_faces
                     .extend(restated.withheld.iter().map(|(object_id, _)| *object_id));
                 b5_graph = Some(restated.graph);
+                implied_line_directions = tree.implied_line_directions;
+                restated_graph = true;
             }
-            implied_line_directions = tree.implied_line_directions;
         }
         let face_terminal_controls = b5_graph.as_ref().map(|graph| {
             graph.faces.iter().fold([0usize; 3], |mut counts, face| {
