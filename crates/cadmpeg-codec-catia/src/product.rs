@@ -5,10 +5,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use cadmpeg_core::decode::{DecodeContext, View};
+use cadmpeg_core::decode::{CompanionLoad, DecodeContext, View};
 use cadmpeg_core::CodecError;
-use cadmpeg_ir::document::CadIr;
-use cadmpeg_ir::ids::{IdentityKey, OccurrenceId, ProductDefinitionId};
+use cadmpeg_ir::document::{CadIr, SourceMeta};
+use cadmpeg_ir::hash::digest::Sha256Digest;
+use cadmpeg_ir::ids::{IdentityKey, IdentityNamespace, OccurrenceId, ProductDefinitionId};
 use cadmpeg_ir::products::{
     ExternalDocument, Occurrence, ProductDefinition, ProductDefinitionKind, Storage,
 };
@@ -48,6 +49,15 @@ const PRODUCT_CONTAINER_NAME: &[u8] = b"CATProdCont\0";
 /// Bytes from a declaration's class name to its identifier marker: two
 /// class names and their padding.
 const DECLARATION_NAME_SPAN: usize = 256;
+/// Bytes read from the start of a sibling's `Data` stream: the first
+/// declaration.
+const DECLARATION_PEEK: u32 = 512;
+/// Largest directory read from a sibling document.
+const MAX_SIBLING_DIRECTORY: u32 = 4 << 20;
+/// Deepest chain of product documents that open one another.
+const MAX_DOCUMENT_DEPTH: usize = 32;
+const DOCUMENT_EXTENSIONS: [&str; 2] = ["CATPart", "CATProduct"];
+const PRODUCT_EXTENSION: &str = "CATProduct";
 
 /// Sixteen-byte identifier of a container declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -108,17 +118,86 @@ pub(crate) struct ProductStructure {
     pub(crate) unread_components: usize,
 }
 
-/// The identifier of the `CATProdCont` declaration in the outer `Data`
-/// stream of `file`: the identity that a document link of another document
-/// stores for this one.
-pub(crate) fn product_container_id(file: &[u8]) -> Option<ContainerId> {
-    let stream = crate::container::outer_data_stream(file)?;
-    let name = memchr::memmem::find(&stream, PRODUCT_CONTAINER_NAME)?;
+/// The identifier of the `CATProdCont` declaration at the start of an outer
+/// `Data` stream.
+fn declaration_id(stream: &[u8]) -> Option<ContainerId> {
+    let name = memchr::memmem::find(stream, PRODUCT_CONTAINER_NAME)?;
     let span = stream.get(name..)?;
     let span = span.get(..span.len().min(DECLARATION_NAME_SPAN))?;
     let marker = memchr::memmem::find(span, &DECLARATION_IDENTIFIER_LEAD)?;
     let start = name + marker + DECLARATION_IDENTIFIER_LEAD.len();
     Some(ContainerId(stream.get(start..start + 16)?.try_into().ok()?))
+}
+
+/// The identifier of the `CATProdCont` declaration in the outer `Data`
+/// stream of `file`: the identity that a document link of another document
+/// stores for this one.
+pub(crate) fn product_container_id(file: &[u8]) -> Option<ContainerId> {
+    declaration_id(&crate::container::outer_data_stream(file)?)
+}
+
+/// The product container identifier of the sibling document `name`, read
+/// from its header, its directory, and the start of its `Data` stream.
+fn sibling_container_id(
+    ctx: &DecodeContext<'_>,
+    name: &str,
+) -> Result<Option<ContainerId>, CodecError> {
+    let Some(header) = ctx.read_companion_at(None, name, 0, 16)? else {
+        return Ok(None);
+    };
+    let Some((offset, length)) = header
+        .strip_prefix(crate::container::OUTER_MAGIC.as_slice())
+        .and_then(|words| View::u32_be_at(words, 0).zip(View::u32_be_at(words, 4)))
+        .filter(|(_, length)| *length <= MAX_SIBLING_DIRECTORY)
+    else {
+        return Ok(None);
+    };
+    let Some(directory) =
+        ctx.read_companion_at(None, name, u64::from(offset), u64::from(length))?
+    else {
+        return Ok(None);
+    };
+    let Some((data_offset, data_length)) = usize::try_from(offset)
+        .ok()
+        .zip(usize::try_from(length).ok())
+        .and_then(|(offset, length)| offset.checked_add(length))
+        .and_then(|file_len| crate::container::outer_data_extent(&directory, file_len))
+    else {
+        return Ok(None);
+    };
+    Ok(ctx
+        .read_companion_at(
+            None,
+            name,
+            u64::from(data_offset),
+            u64::from(data_length.min(DECLARATION_PEEK)),
+        )?
+        .and_then(|stream| declaration_id(&stream)))
+}
+
+/// The sibling documents of the decoded input, by product container
+/// identifier, in name order.
+#[derive(Default)]
+struct Siblings(BTreeMap<ContainerId, Vec<String>>);
+
+impl Siblings {
+    fn index(ctx: &DecodeContext<'_>) -> Result<Self, CodecError> {
+        let mut siblings = Self::default();
+        for name in ctx.companion_siblings(None).unwrap_or_default() {
+            let is_document = name.rsplit_once('.').is_some_and(|(_, extension)| {
+                DOCUMENT_EXTENSIONS
+                    .iter()
+                    .any(|document| extension.eq_ignore_ascii_case(document))
+            });
+            if !is_document {
+                continue;
+            }
+            if let Some(id) = sibling_container_id(ctx, &name)? {
+                siblings.0.entry(id).or_default().push(name);
+            }
+        }
+        Ok(siblings)
+    }
 }
 
 /// One `<field> <prefix> <E8|E9> <type> 37 <body> FE` packet of a product
@@ -426,28 +505,166 @@ fn identity_key(key: std::fmt::Arguments<'_>) -> Result<IdentityKey, CodecError>
     IdentityKey::try_from(key.to_string()).map_err(CodecError::malformed)
 }
 
-#[derive(Default)]
-struct Transfer {
+/// The file whose records are being stated: the root file, or a component
+/// file by the key of its `File` definition.
+#[derive(Clone, Copy)]
+struct Scope<'k>(Option<&'k str>);
+
+impl Scope<'_> {
+    fn namespace(self, kind: &str) -> Result<IdentityNamespace, CodecError> {
+        let scope = match self.0 {
+            Some(key) => format!("{key}@model"),
+            None => "model".to_owned(),
+        };
+        IdentityNamespace::new("catia", scope, kind).map_err(CodecError::malformed)
+    }
+
+    fn definition(self, key: std::fmt::Arguments<'_>) -> Result<ProductDefinitionId, CodecError> {
+        Ok(ProductDefinitionId::compose(
+            &self.namespace("product-definition")?,
+            identity_key(key)?,
+        ))
+    }
+}
+
+/// A product document read from a sibling file.
+struct OpenedDocument {
+    digest: Sha256Digest,
+    source: SourceMeta,
+    structure: ProductStructure,
+}
+
+struct Transfer<'c, 'a, 'r> {
+    ctx: &'c DecodeContext<'a>,
+    siblings: Siblings,
+    refusal: &'r mut crate::nurbs::LaneRefusals,
     definitions: Vec<ProductDefinition>,
     occurrences: Vec<Occurrence>,
-    documents: BTreeMap<DocumentLink, ProductDefinitionId>,
-    external_occurrences: usize,
+    digests: Vec<(ProductDefinitionId, Sha256Digest)>,
+    /// The definition stated for a link, by the key of the placing file.
+    documents: BTreeMap<(Option<String>, DocumentLink), ProductDefinitionId>,
+    /// The product documents whose instances are being read.
+    open: Vec<ContainerId>,
+    component_files: usize,
+    notes: Vec<LossNote>,
+    unopened: BTreeSet<ContainerId>,
+    unopened_occurrences: usize,
+    assumed_paths: usize,
     unread_placements: usize,
     assumed_axis_orders: usize,
 }
 
-impl Transfer {
-    fn definition_id(key: std::fmt::Arguments<'_>) -> Result<ProductDefinitionId, CodecError> {
-        Ok(ProductDefinitionId::compose(
-            &cadmpeg_ir::identity_namespace!("catia", "model", "product-definition"),
-            identity_key(key)?,
-        ))
+impl Transfer<'_, '_, '_> {
+    /// Reads the product structure of the sibling `name`, when it is a
+    /// product document that states one.
+    fn open(&mut self, name: &str) -> Result<Option<OpenedDocument>, CodecError> {
+        let CompanionLoad::Loaded { view, .. } = self.ctx.open_companion(None, name)? else {
+            return Ok(None);
+        };
+        let file = view.window();
+        let Ok(scan) = crate::container::scan_bytes(self.ctx, file) else {
+            return Ok(None);
+        };
+        let matched = crate::dialect::classify(&scan)?;
+        let native = CatiaNative::decode_with_record_sources(
+            self.ctx,
+            file,
+            &crate::container::consolidated_record_sources(&scan),
+            self.refusal,
+        )?;
+        self.notes.extend(self.refusal.take_notes());
+        let (mut structures, _) = read(file, &native);
+        structures.retain(|structure| !structure.instances.is_empty());
+        let (Some(structure), true) = (structures.pop(), structures.is_empty()) else {
+            return Ok(None);
+        };
+        Ok(Some(OpenedDocument {
+            digest: Sha256Digest::digest(file),
+            source: crate::assemble::source_meta(&scan, &matched)?,
+            structure,
+        }))
+    }
+
+    /// The definition that `link` places from the file `scope`: a component
+    /// file where a sibling product document holds the container, and else
+    /// a document that is not opened.
+    fn document(
+        &mut self,
+        scope: Scope<'_>,
+        link: DocumentLink,
+    ) -> Result<ProductDefinitionId, CodecError> {
+        let memo = (scope.0.map(str::to_owned), link);
+        if let Some(id) = self.documents.get(&memo) {
+            return Ok(id.clone());
+        }
+        let names = self.siblings.0.get(&link.container);
+        self.assumed_paths += usize::from(names.is_some_and(|names| names.len() > 1));
+        let path = names.and_then(|names| names.first()).cloned();
+        let document = {
+            let document = ExternalDocument::document_id(link.container.to_string())
+                .with_object(link.entity.to_string());
+            ExternalDocument {
+                path: path
+                    .as_deref()
+                    .and_then(cadmpeg_core::text::NonBlankString::new),
+                ..document
+            }
+        };
+        let opened = match path.as_deref().filter(|name| {
+            name.rsplit_once('.')
+                .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case(PRODUCT_EXTENSION))
+                && !self.open.contains(&link.container)
+                && self.open.len() < MAX_DOCUMENT_DEPTH
+        }) {
+            Some(name) => self.open(name)?,
+            None => None,
+        };
+        self.ctx
+            .charge_entities(1, "admit CATIA placed document definition")?;
+        let id = match opened {
+            Some(opened) if opened.structure.root_entity == link.entity => {
+                self.component_files += 1;
+                let key = format!("file-{}", self.component_files);
+                let id = scope.definition(format_args!("{key}"))?;
+                let mut definition = ProductDefinition::new(
+                    id.clone(),
+                    Storage::File {
+                        document,
+                        source: Some(opened.source),
+                    },
+                );
+                definition.kind = Some(ProductDefinitionKind::Assembly);
+                definition.part_number = opened.structure.part_number;
+                self.open.push(link.container);
+                definition.occurrences = self.occurrences(
+                    Scope(Some(&key)),
+                    opened.structure.graph_offset,
+                    &opened.structure.instances,
+                )?;
+                self.open.pop();
+                self.digests.push((id.clone(), opened.digest));
+                self.definitions.push(definition);
+                id
+            }
+            _ => {
+                self.unopened.insert(link.container);
+                let id = scope.definition(format_args!(
+                    "document-{}-{}",
+                    link.container, link.entity
+                ))?;
+                self.definitions
+                    .push(ProductDefinition::new(id.clone(), Storage::External(document)));
+                id
+            }
+        };
+        self.documents.insert(memo, id.clone());
+        Ok(id)
     }
 
     /// States the occurrences of `instances` and returns their identities.
     fn occurrences(
         &mut self,
-        ctx: &DecodeContext<'_>,
+        scope: Scope<'_>,
         graph_offset: u64,
         instances: &[Instance],
     ) -> Result<Vec<OccurrenceId>, CodecError> {
@@ -455,37 +672,21 @@ impl Transfer {
         for instance in instances {
             let prototype = match &instance.prototype {
                 Prototype::Document(link) => {
-                    self.external_occurrences += 1;
-                    match self.documents.get(link) {
-                        Some(definition) => definition.clone(),
-                        None => {
-                            let id = Self::definition_id(format_args!(
-                                "document-{}-{}",
-                                link.container, link.entity
-                            ))?;
-                            ctx.charge_entities(1, "admit CATIA external product definition")?;
-                            self.definitions.push(ProductDefinition::new(
-                                id.clone(),
-                                Storage::External(
-                                    ExternalDocument::document_id(link.container.to_string())
-                                        .with_object(link.entity.to_string()),
-                                ),
-                            ));
-                            self.documents.insert(*link, id.clone());
-                            id
-                        }
-                    }
+                    let id = self.document(scope, *link)?;
+                    self.unopened_occurrences += usize::from(self.unopened.contains(&link.container));
+                    id
                 }
                 Prototype::Component(nested) => {
-                    let id = Self::definition_id(format_args!(
+                    let id = scope.definition(format_args!(
                         "component-{graph_offset}-{}",
                         instance.entity_id
                     ))?;
-                    ctx.charge_entities(1, "admit CATIA component definition")?;
+                    self.ctx
+                        .charge_entities(1, "admit CATIA component definition")?;
                     let mut definition = ProductDefinition::new(id.clone(), Storage::Embedded);
                     definition.kind = Some(ProductDefinitionKind::Assembly);
-                    definition.native_ref = Some(instance.entity_record.clone());
-                    definition.occurrences = self.occurrences(ctx, graph_offset, nested)?;
+                    definition.native_ref = scope.0.is_none().then(|| instance.entity_record.clone());
+                    definition.occurrences = self.occurrences(scope, graph_offset, nested)?;
                     self.definitions.push(definition);
                     id
                 }
@@ -502,16 +703,17 @@ impl Transfer {
                 }
             };
             let id = OccurrenceId::compose(
-                &cadmpeg_ir::identity_namespace!("catia", "model", "occurrence"),
+                &scope.namespace("occurrence")?,
                 identity_key(format_args!(
                     "instance-{graph_offset}-{}",
                     instance.entity_id
                 ))?,
             );
-            ctx.charge_entities(1, "admit CATIA product occurrence")?;
+            self.ctx
+                .charge_entities(1, "admit CATIA product occurrence")?;
             let mut occurrence = Occurrence::new(id.clone(), prototype, placement);
             occurrence.name.clone_from(&instance.name);
-            occurrence.native_ref = Some(instance.entity_record.clone());
+            occurrence.native_ref = scope.0.is_none().then(|| instance.entity_record.clone());
             self.occurrences.push(occurrence);
             owned.push(id);
         }
@@ -519,17 +721,23 @@ impl Transfer {
     }
 }
 
+/// The component files a product transfer read, by `File` definition.
+pub(crate) type ComponentDigests = Vec<(ProductDefinitionId, Sha256Digest)>;
+
 /// States the product structure of the document in `ir`: the root
 /// definition with its part number, one occurrence for each instance, and
-/// one definition for each placed document or component. Returns whether an
-/// occurrence was stated.
+/// one definition for each placed document or component. A sibling product
+/// document that holds a placed container is read as a component file.
+/// Returns the digests of the component files, or `None` where the document
+/// states no instance.
 pub(crate) fn transfer(
     ctx: &DecodeContext<'_>,
     ir: &mut CadIr,
     file: &[u8],
     native: &CatiaNative,
+    refusal: &mut crate::nurbs::LaneRefusals,
     losses: &mut Vec<LossNote>,
-) -> Result<bool, CodecError> {
+) -> Result<Option<ComponentDigests>, CodecError> {
     let (structures, unresolved_roots) = read(file, native);
     let unread_components = structures
         .iter()
@@ -546,27 +754,57 @@ pub(crate) fn transfer(
         .iter()
         .filter(|structure| !structure.instances.is_empty());
     let (Some(structure), None) = (assemblies.next(), assemblies.next()) else {
-        return Ok(false);
+        return Ok(None);
     };
-    let mut state = Transfer::default();
-    let owned = state.occurrences(ctx, structure.graph_offset, &structure.instances)?;
-    let document = product_container_id(file).map_or_else(ExternalDocument::default, |id| {
+    let own = product_container_id(file);
+    let mut state = Transfer {
+        ctx,
+        siblings: Siblings::index(ctx)?,
+        refusal,
+        definitions: Vec::new(),
+        occurrences: Vec::new(),
+        digests: Vec::new(),
+        documents: BTreeMap::new(),
+        open: own.into_iter().collect(),
+        component_files: 0,
+        notes: Vec::new(),
+        unopened: BTreeSet::new(),
+        unopened_occurrences: 0,
+        assumed_paths: 0,
+        unread_placements: 0,
+        assumed_axis_orders: 0,
+    };
+    let owned = state.occurrences(Scope(None), structure.graph_offset, &structure.instances)?;
+    let document = own.map_or_else(ExternalDocument::default, |id| {
         ExternalDocument::document_id(id.to_string()).with_object(structure.root_entity.to_string())
     });
     let root = ir
-        .state_root_definition(ctx, Transfer::definition_id(format_args!("root"))?, document)?
+        .state_root_definition(ctx, Scope(None).definition(format_args!("root"))?, document)?
         .ok_or_else(|| CodecError::malformed("CATIA product decode states no root definition"))?;
     root.kind = Some(ProductDefinitionKind::Assembly);
     root.part_number.clone_from(&structure.part_number);
     root.occurrences.extend(owned);
     ir.model.product_definitions.extend(state.definitions);
     ir.model.occurrences.extend(state.occurrences);
-    if state.external_occurrences != 0 {
+    losses.extend(state.notes);
+    if state.unopened_occurrences != 0 {
+        let located = state
+            .unopened
+            .iter()
+            .filter(|container| state.siblings.0.contains_key(container))
+            .count();
         losses.push(CatiaLossCode::AssemblyComponentsExternal.note(format!(
-            "{} instance(s) place {} document(s) by container identifier; the documents are not \
-             opened",
-            state.external_occurrences,
-            state.documents.len()
+            "{} instance(s) place {} document(s) that the decode does not open; {located} of \
+             them are located beside the input by product container identifier",
+            state.unopened_occurrences,
+            state.unopened.len()
+        )));
+    }
+    if state.assumed_paths != 0 {
+        losses.push(CatiaLossCode::AssemblyDocumentPathAssumed.note(format!(
+            "{} placed document(s) have more than one sibling file with their product container \
+             identifier; the first file in name order is stated",
+            state.assumed_paths
         )));
     }
     if state.unread_placements != 0 {
@@ -583,7 +821,7 @@ pub(crate) fn transfer(
             state.assumed_axis_orders
         )));
     }
-    Ok(true)
+    Ok(Some(state.digests))
 }
 
 #[cfg(test)]

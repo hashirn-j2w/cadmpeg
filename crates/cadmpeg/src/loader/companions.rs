@@ -2,7 +2,7 @@
 //! The files beside a decoded input that it names by path.
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use cadmpeg_core::decode::{Companion, Companions};
@@ -79,6 +79,39 @@ fn percent_decoded(path: &str) -> Option<String> {
 impl Companions for Directory {
     fn locate(&self, anchor: Option<&str>, path: &str) -> Result<String, String> {
         Ok(self.resolve(anchor, path)?.to_string_lossy().into_owned())
+    }
+
+    fn siblings(&self, anchor: Option<&str>) -> Result<Vec<String>, String> {
+        let anchor = anchor.map_or(self.input.as_path(), Path::new);
+        let directory = match anchor.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => parent,
+            _ => Path::new("."),
+        };
+        let entries = std::fs::read_dir(directory)
+            .map_err(|error| format!("{}: {error}", directory.display()))?;
+        let mut names = entries
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .collect::<Vec<_>>();
+        names.sort();
+        Ok(names)
+    }
+
+    fn read_at(
+        &self,
+        anchor: Option<&str>,
+        path: &str,
+        offset: u64,
+        len: u64,
+    ) -> Result<Vec<u8>, String> {
+        let resolved = self.resolve(anchor, path)?;
+        let fail = |error: std::io::Error| format!("{}: {error}", resolved.display());
+        let mut file = File::open(&resolved).map_err(fail)?;
+        file.seek(SeekFrom::Start(offset)).map_err(fail)?;
+        let mut bytes = Vec::new();
+        file.take(len).read_to_end(&mut bytes).map_err(fail)?;
+        Ok(bytes)
     }
 
     fn open(&self, anchor: Option<&str>, path: &str, max_bytes: u64) -> Result<Companion, String> {

@@ -232,6 +232,8 @@ pub(crate) enum CatiaLossCode {
     AssemblyPlacementUnread,
     /// Placement slots are read as three axis vectors and an origin.
     AssemblyPlacementAxisOrderAssumed,
+    /// Several sibling files hold the container of one placed document.
+    AssemblyDocumentPathAssumed,
     /// A product graph states no single root product, or lists a component
     /// that is not a product record.
     AssemblyStructureUnresolved,
@@ -353,6 +355,7 @@ impl CatiaLossCode {
             Self::AssemblyComponentsExternal => "assembly.components-external",
             Self::AssemblyPlacementUnread => "assembly.placement-unread",
             Self::AssemblyPlacementAxisOrderAssumed => "assembly.placement-axis-order-assumed",
+            Self::AssemblyDocumentPathAssumed => "assembly.document-path-assumed",
             Self::AssemblyStructureUnresolved => "assembly.structure-unresolved",
         }
     }
@@ -469,7 +472,9 @@ impl CatiaLossCode {
             | Self::DesignSketchConstraintsUnstated => LossTaxonomy::FeatureHistoryRetained,
             Self::AssemblyComponentsExternal => LossTaxonomy::AssemblyComponentsExternal,
             Self::AssemblyPlacementUnread => LossTaxonomy::AssemblyPlacementsNotTransferred,
-            Self::AssemblyPlacementAxisOrderAssumed | Self::AssemblyStructureUnresolved => {
+            Self::AssemblyPlacementAxisOrderAssumed
+            | Self::AssemblyDocumentPathAssumed
+            | Self::AssemblyStructureUnresolved => {
                 LossTaxonomy::DecodeDiagnostic
             }
         }
@@ -598,6 +603,7 @@ mod tests {
                 "assembly.components-external",
                 "assembly.placement-unread",
                 "assembly.placement-axis-order-assumed",
+                "assembly.document-path-assumed",
                 "assembly.structure-unresolved",
             ]
         );
