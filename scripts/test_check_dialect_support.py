@@ -236,6 +236,34 @@ class TestVocabulary(SupportCase):
                 )
 
 
+WRITE_ONLY_IDENTITY = IDENTITY + """
+[format.mesh]
+complete = true
+
+[[dialect]]
+id = "mesh:text"
+title = "Mesh text"
+discriminants = { encoding = "text" }
+witness = "spec:Mesh specification section 1"
+"""
+
+WRITE_ONLY_SUPPORT = GOOD_SUPPORT + """
+[[support]]
+dialect = "mesh:text"
+read = "none"
+write = "emitted"
+"""
+
+
+class TestWriteOnlyFormats(SupportCase):
+    def test_a_format_read_none_on_every_row_needs_no_format_block(self):
+        self.assertClean(WRITE_ONLY_SUPPORT, identity=WRITE_ONLY_IDENTITY)
+
+    def test_read_none_beside_a_read_row_is_refused(self):
+        support = GOOD_SUPPORT.replace('read = "detected"', 'read = "none"')
+        self.assertFires(support, "demo:two: read none on a format whose other rows are read")
+
+
 class TestCrossReferences(SupportCase):
     def test_support_row_for_an_unknown_dialect(self):
         self.assertFires(

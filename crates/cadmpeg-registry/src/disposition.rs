@@ -76,11 +76,13 @@ pub enum ReadDisposition {
     /// `Admission::Unverified`, or with no declared strategy at all, which
     /// is `Admission::Residual`.
     UnclassifiedRecovered,
+    /// No decoder reads the dialect: the format is written only.
+    None,
 }
 
 impl ReadDisposition {
     /// The vocabulary, for a refusal message.
-    const VOCABULARY: &'static str = "L0..L9, detected, refused, unclassified-recovered";
+    const VOCABULARY: &'static str = "L0..L9, detected, refused, unclassified-recovered, none";
 }
 
 impl fmt::Display for ReadDisposition {
@@ -90,6 +92,7 @@ impl fmt::Display for ReadDisposition {
             Self::Detected => f.write_str("detected"),
             Self::Refused => f.write_str("refused"),
             Self::UnclassifiedRecovered => f.write_str("unclassified-recovered"),
+            Self::None => f.write_str("none"),
         }
     }
 }
@@ -102,6 +105,7 @@ impl TryFrom<String> for ReadDisposition {
             "detected" => return Ok(Self::Detected),
             "refused" => return Ok(Self::Refused),
             "unclassified-recovered" => return Ok(Self::UnclassifiedRecovered),
+            "none" => return Ok(Self::None),
             _ => {}
         }
         if let [b'L', digit @ b'0'..=b'9'] = word.as_bytes() {
@@ -186,7 +190,14 @@ mod tests {
 
     #[test]
     fn the_disposition_vocabulary_is_closed() {
-        for word in ["L0", "L9", "detected", "refused", "unclassified-recovered"] {
+        for word in [
+            "L0",
+            "L9",
+            "detected",
+            "refused",
+            "unclassified-recovered",
+            "none",
+        ] {
             let read = ReadDisposition::try_from(word.to_owned()).expect("a declared word parses");
             assert_eq!(read.to_string(), word);
         }

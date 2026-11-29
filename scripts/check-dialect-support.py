@@ -41,7 +41,13 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from dialect_support_data import REGISTRY_ONLY_FORMATS, RegistryDataError, load_documents
+from dialect_support_data import (
+    READ_NONE,
+    REGISTRY_ONLY_FORMATS,
+    RegistryDataError,
+    load_documents,
+    write_only_formats,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 IDENTITY_REL = Path("crates") / "cadmpeg-registry" / "docs" / "dialects.toml"
@@ -61,10 +67,11 @@ FIXTURE_DIR_OVERRIDES = {
     "cadmpeg-codec-step": Path("crates/cadmpeg-codec-step/tests/fixtures"),
 }
 
-# `L0`..`L9` are the ladder; the other three are the non-score dispositions
+# `L0`..`L9` are the ladder; the other four are the non-score dispositions
 # (design section 6.2). `detected` is the floor an unwitnessed row may claim.
+# `none` is the cell of a dialect that no decoder reads.
 READ_SCORES = frozenset(f"L{n}" for n in range(10))
-READ_OTHER = frozenset({"detected", "refused", "unclassified-recovered"})
+READ_OTHER = frozenset({"detected", "refused", "unclassified-recovered", READ_NONE})
 READ_VALUES = READ_SCORES | READ_OTHER
 
 WRITE_VALUES = frozenset({"verified", "emitted", "preserved", "none"})
@@ -121,7 +128,9 @@ def check_row(
 
     read = row.get("read")
     if "read" in row and read not in READ_VALUES:
-        failures.append(f"{label}: read must be one of L0..L9, detected, refused, unclassified-recovered")
+        failures.append(
+            f"{label}: read must be one of L0..L9, detected, refused, unclassified-recovered, none"
+        )
         read = None
 
     write = row.get("write")
@@ -178,6 +187,18 @@ def check_totality(known: set[str], covered: Counter[str], failures: list[str]) 
             failures.append(f"{dialect_id}: {count} support rows; expected one")
 
 
+def check_read_none(reads: dict[str, object], write_only: frozenset[str], failures: list[str]) -> None:
+    """Require ``read = "none"`` on every row of a format or on none of them:
+    a decoder that reads a format detects each of its dialects."""
+    for dialect_id, read in sorted(reads.items()):
+        fmt = dialect_id.partition(":")[0]
+        if read == READ_NONE and fmt not in write_only:
+            failures.append(
+                f"{dialect_id}: read none on a format whose other rows are read; "
+                "a format is read on every row or on none"
+            )
+
+
 def check_unknown_dispositions(
     identity: dict, reads: dict[str, object], failures: list[str]
 ) -> None:
@@ -197,12 +218,19 @@ def check_unknown_dispositions(
             )
 
 
-def check_formats(value: object, known: set[str], failures: list[str]) -> dict[str, tuple[int, list[str]]]:
-    """Validate owner-declared levels and scored cuts."""
+def check_formats(
+    value: object, known: set[str], write_only: frozenset[str], failures: list[str]
+) -> dict[str, tuple[int, list[str]]]:
+    """Validate owner-declared levels and scored cuts. A write-only format
+    publishes no read level and has no block."""
     if not _is_table(value):
         failures.append("format: must be a table")
         return {}
-    codec_formats = {dialect_id.partition(":")[0] for dialect_id in known} - REGISTRY_ONLY_FORMATS
+    codec_formats = (
+        {dialect_id.partition(":")[0] for dialect_id in known}
+        - REGISTRY_ONLY_FORMATS
+        - write_only
+    )
     for format_id in sorted(set(value) - codec_formats):
         failures.append(f"format.{format_id}: unknown codec format")
     for format_id in sorted(codec_formats - set(value)):
@@ -443,7 +471,8 @@ def check(root: Path) -> tuple[list[str], str]:
     if not known:
         failures.append(f"{IDENTITY_REL.as_posix()}: no identity rows to support")
         return failures, ""
-    formats = check_formats(support.get("format"), known, failures)
+    write_only = write_only_formats(support)
+    formats = check_formats(support.get("format"), known, write_only, failures)
     evaluations = check_evaluations(evaluations_doc, known, failures)
     check_fixture_dir_overrides(root, failures)
     domains = snapshot_domains(root)
@@ -471,6 +500,7 @@ def check(root: Path) -> tuple[list[str], str]:
             tally[read] += 1
 
     check_totality(known, covered, failures)
+    check_read_none(reads, write_only, failures)
     check_unknown_dispositions(identity, reads, failures)
     check_declared_levels(formats, reads, evaluations, failures)
     scored = sum(n for value, n in tally.items() if value in READ_SCORES)
@@ -478,7 +508,7 @@ def check(root: Path) -> tuple[list[str], str]:
     summary = (
         f"dialect-support: ok ({len(rows)} rows covering {len(known)} identity rows; "
         f"{scored} scored, {tally['detected']} detected, {tally['refused']} refused, "
-        f"{tally['unclassified-recovered']} unclassified-recovered; "
+        f"{tally['unclassified-recovered']} unclassified-recovered, {tally[READ_NONE]} not read; "
         f"{fixture_total} golden fixture-domain confirmations; "
         f"{sum(1 for value in writes.values() if value == 'preserved')} preserved)"
     )
