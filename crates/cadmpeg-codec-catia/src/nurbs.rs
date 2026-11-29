@@ -95,6 +95,19 @@ impl LaneRefusals {
         std::mem::take(&mut self.notes)
     }
 
+    /// Move every refusal of `other` into this sink. A frame this sink has
+    /// already charged is given up once.
+    pub(crate) fn absorb(&mut self, other: Self) {
+        self.notes.extend(other.notes);
+        self.refused += other.refused;
+        for frame in other.given_up {
+            if self.charged.insert((frame.kind, frame.offset)) {
+                self.given_up.push(frame);
+            }
+        }
+        self.charged.extend(other.charged);
+    }
+
     /// How many refusals the sink holds, with each refusal of a record
     /// given up.
     ///

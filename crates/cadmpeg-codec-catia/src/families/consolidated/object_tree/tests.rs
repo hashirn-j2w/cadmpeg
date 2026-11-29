@@ -60,7 +60,7 @@ fn restated_analytic_faces_transfer_as_one_complete_graph() {
     let faces = tree.records.iter().filter(|r| r.class == 0x5f).count();
     assert!(faces > 0);
     assert!(faces <= tree.source_faces);
-    let graph = crate::families::b5::graph::parse_from_restated_records(
+    let restated = crate::families::b5::graph::parse_from_restated_records(
         &ctx,
         &tree.records,
         &tree.nurbs_surfaces,
@@ -70,6 +70,6 @@ fn restated_analytic_faces_transfer_as_one_complete_graph() {
     )
     .expect("graph")
     .expect("a restated graph");
-    assert!(graph.0.complete);
-    assert_eq!(graph.0.faces.len() + graph.1.len(), faces);
+    assert!(restated.graph.complete);
+    assert_eq!(restated.graph.faces.len() + restated.withheld.len(), faces);
 }
