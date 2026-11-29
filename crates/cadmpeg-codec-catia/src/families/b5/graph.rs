@@ -129,29 +129,62 @@ impl B5Graph {
     /// has bound endpoints, and the edge chain returns to its start.
     pub(in crate::families) fn closed_faces(&self) -> HashSet<u32> {
         let owners = face_loop_owner_counts(&self.faces);
-        let edge_vertices = self.vertices.edges();
-        let loop_closes = |loop_id: &u32| {
-            owners.get(loop_id) == Some(&1)
-                && self.loops.get(loop_id).is_some_and(|loop_| {
-                    loop_.members.iter().all(|member| {
-                        (self
-                            .pcurves
-                            .get(&member.pcurve)
-                            .is_some_and(|pcurve| pcurve.surface == loop_.surface)
-                            || self
-                                .opaque_pcurves
-                                .get(&member.pcurve)
-                                .is_some_and(|pcurve| pcurve.surface == loop_.surface)
-                            || self.implicit_pcurves.get(&member.pcurve) == Some(&loop_.surface))
-                            && edge_vertices.contains_key(&member.edge)
-                    }) && loop_chain_closes(loop_, edge_vertices)
-                })
-        };
         self.faces
             .iter()
-            .filter(|face| face.loops.iter().all(loop_closes))
+            .filter(|face| self.face_closure(face, &owners).is_none())
             .map(|face| face.object_id)
             .collect()
+    }
+
+    /// First closure rule that a face's loops break.
+    fn face_closure(&self, face: &B5Face, owners: &HashMap<u32, usize>) -> Option<FaceClosure> {
+        let edge_vertices = self.vertices.edges();
+        for loop_id in &face.loops {
+            if owners.get(loop_id) != Some(&1) {
+                return Some(FaceClosure::SharedLoop);
+            }
+            let Some(loop_) = self.loops.get(loop_id) else {
+                return Some(FaceClosure::Unresolved);
+            };
+            for member in &loop_.members {
+                let on_surface = self
+                    .pcurves
+                    .get(&member.pcurve)
+                    .is_some_and(|pcurve| pcurve.surface == loop_.surface)
+                    || self
+                        .opaque_pcurves
+                        .get(&member.pcurve)
+                        .is_some_and(|pcurve| pcurve.surface == loop_.surface)
+                    || self.implicit_pcurves.get(&member.pcurve) == Some(&loop_.surface);
+                if !on_surface {
+                    return Some(FaceClosure::PcurveOffSurface);
+                }
+                if !edge_vertices.contains_key(&member.edge) {
+                    return Some(FaceClosure::EdgeUnbound);
+                }
+            }
+            if !loop_chain_closes(loop_, edge_vertices) {
+                return Some(FaceClosure::ChainOpen);
+            }
+        }
+        None
+    }
+
+    /// The graph restricted to `faces` and the loops they own.
+    pub(in crate::families) fn face_subset(&self, faces: &HashSet<u32>) -> Self {
+        let mut subset = self.clone();
+        subset.faces.retain(|face| faces.contains(&face.object_id));
+        subset
+            .face_records
+            .retain(|object_id, _| faces.contains(object_id));
+        let loops = subset
+            .faces
+            .iter()
+            .flat_map(|face| face.loops.iter().copied())
+            .collect::<HashSet<_>>();
+        subset.loops.retain(|loop_id, _| loops.contains(loop_id));
+        subset.complete = subset.closed_faces().len() == subset.faces.len();
+        subset
     }
 
     /// Follow surface aliases to their canonical terminal identity.
@@ -962,6 +995,29 @@ pub(in crate::families) fn parse_from_records(
     )
 }
 
+/// Closure rule that an unclosed face breaks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::families) enum FaceClosure {
+    /// The graph resolves no face, loop, or surface for the record.
+    Unresolved,
+    /// Another face owns one of the face's loops.
+    SharedLoop,
+    /// A loop member pcurve does not lie on the loop surface.
+    PcurveOffSurface,
+    /// A loop member edge has no bound endpoints.
+    EdgeUnbound,
+    /// A loop edge chain does not return to its start.
+    ChainOpen,
+}
+
+/// A restated graph and the restated faces it withholds.
+pub(in crate::families) struct RestatedGraph {
+    /// Graph over the faces that close.
+    pub(in crate::families) graph: B5Graph,
+    /// Withheld face object ids with the closure rule each one breaks.
+    pub(in crate::families) withheld: Vec<(u32, FaceClosure)>,
+}
+
 /// Most graph passes that withhold unclosed restated faces.
 // resource-cap: MAX_RESTATED_GRAPH_PASSES = 4
 const MAX_RESTATED_GRAPH_PASSES: usize = 4;
@@ -980,7 +1036,7 @@ pub(in crate::families) fn parse_from_restated_records(
     jet_pcurves: &BTreeMap<u32, B5Pcurve>,
     budget: Option<&WorkBudget>,
     refusal: &mut crate::nurbs::LaneRefusals,
-) -> Result<Option<(B5Graph, Vec<u32>)>, CodecError> {
+) -> Result<Option<RestatedGraph>, CodecError> {
     let mut records = records.to_vec();
     let mut withheld = Vec::new();
     for pass in 1..=MAX_RESTATED_GRAPH_PASSES {
@@ -994,22 +1050,34 @@ pub(in crate::families) fn parse_from_restated_records(
         else {
             return Ok(None);
         };
-        let closed = graph.closed_faces();
+        let owners = face_loop_owner_counts(&graph.faces);
+        let faces = graph
+            .faces
+            .iter()
+            .map(|face| (face.object_id, graph.face_closure(face, &owners)))
+            .collect::<HashMap<_, _>>();
         let unclosed = records
             .iter()
-            .filter(|record| record.class == 0x5f && !closed.contains(&record.object_id))
-            .map(|record| record.object_id)
-            .collect::<HashSet<_>>();
-        if graph.complete
-            || unclosed.is_empty()
-            || closed.is_empty()
-            || pass == MAX_RESTATED_GRAPH_PASSES
+            .filter(|record| record.class == 0x5f)
+            .filter_map(|record| match faces.get(&record.object_id) {
+                Some(None) => None,
+                Some(&Some(rule)) => Some((record.object_id, rule)),
+                None => Some((record.object_id, FaceClosure::Unresolved)),
+            })
+            .collect::<Vec<_>>();
+        let none_closed = faces.values().all(Option::is_some);
+        if graph.complete || unclosed.is_empty() || none_closed || pass == MAX_RESTATED_GRAPH_PASSES
         {
-            withheld.sort_unstable();
-            return Ok(Some((graph, withheld)));
+            withheld.extend(unclosed);
+            withheld.sort_unstable_by_key(|(object_id, _)| *object_id);
+            return Ok(Some(RestatedGraph { graph, withheld }));
         }
-        withheld.extend(unclosed.iter().copied());
-        records.retain(|record| !unclosed.contains(&record.object_id));
+        let unclosed_ids = unclosed
+            .iter()
+            .map(|(object_id, _)| *object_id)
+            .collect::<HashSet<_>>();
+        withheld.extend(unclosed);
+        records.retain(|record| !unclosed_ids.contains(&record.object_id));
         let kept_references = records
             .iter()
             .filter(|record| record.class == 0x5f)

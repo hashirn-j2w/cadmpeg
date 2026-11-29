@@ -393,7 +393,9 @@ pub(super) fn try_decode_freeform_surfaces(
         let mut consolidated_tree_counts = None;
         let mut implied_line_directions = Vec::new();
         let mut withheld_consolidated_faces = Vec::new();
-        if b5_graph.is_none() {
+        let mut consolidated_closure_counts = None;
+        let restated_graph = b5_graph.is_none();
+        if restated_graph {
             let tree = admitted!(crate::families::consolidated::object_tree::object_tree(
                 &scan.data,
                 &consolidated_records,
@@ -411,11 +413,24 @@ pub(super) fn try_decode_freeform_surfaces(
                 Some(&budget),
                 refusal,
             ));
-            if let Some((graph, withheld)) = restated {
+            if let Some(restated) = restated {
+                let mut counts = [0; 5];
+                for &(_, rule) in &restated.withheld {
+                    use crate::families::b5::graph::FaceClosure;
+                    let slot = match rule {
+                        FaceClosure::Unresolved => 0,
+                        FaceClosure::SharedLoop => 1,
+                        FaceClosure::PcurveOffSurface => 2,
+                        FaceClosure::EdgeUnbound => 3,
+                        FaceClosure::ChainOpen => 4,
+                    };
+                    counts[slot] += 1;
+                }
+                consolidated_closure_counts = Some(counts);
                 withheld_consolidated_faces = tree.unrestated_faces;
-                withheld_consolidated_faces.extend(withheld);
-                withheld_consolidated_faces.sort_unstable();
-                b5_graph = Some(graph);
+                withheld_consolidated_faces
+                    .extend(restated.withheld.iter().map(|(object_id, _)| *object_id));
+                b5_graph = Some(restated.graph);
             }
             implied_line_directions = tree.implied_line_directions;
         }
@@ -618,7 +633,7 @@ pub(super) fn try_decode_freeform_surfaces(
         };
         // The graph is released before model validation. Keep the record identities the
         // topology loss notes must name.
-        let b5_face_object_ids = (b5_graph
+        let mut b5_face_object_ids = (b5_graph
             .iter()
             .flat_map(|graph| graph.faces.iter().map(|face| face.object_id)))
         .collect::<Vec<_>>();
@@ -642,26 +657,44 @@ pub(super) fn try_decode_freeform_surfaces(
             scan.variant.id(),
             Exactness::Unknown
         ));
+        let mut untransferable_consolidated_faces = None;
         let topology_transferred = if let Some(graph) = b5_graph.take() {
-            let transferred = match crate::families::b5::transfer::transfer(
-                &mut topology_ir,
-                &mut topology_annotations,
+            let mut model = admitted!(transfer_b5_model(
+                ctx,
                 &graph,
-                &payload_id,
+                (&payload_id, &unknowns),
+                &topology_annotations,
                 refusal,
                 &mut admission,
-            ) {
-                Ok(transferred) => transferred,
-                Err(error) => return Some(Err(error)),
-            };
-            drop(graph);
-            if transferred {
-                match neutral_model_is_admissible(ctx, &mut topology_ir, &unknowns) {
-                    Ok(admissible) => admissible,
-                    Err(limit) => return Some(Err(limit)),
+            ));
+            if model.is_none() && restated_graph {
+                if let Some((subset, rejected)) = admitted!(transfer_restated_face_subset(
+                    ctx,
+                    &graph,
+                    (&payload_id, &unknowns),
+                    &topology_annotations,
+                    refusal,
+                    &mut admission,
+                )) {
+                    untransferable_consolidated_faces = Some(rejected.len());
+                    withheld_consolidated_faces.extend(rejected);
+                    let withheld = withheld_consolidated_faces
+                        .iter()
+                        .copied()
+                        .collect::<HashSet<_>>();
+                    b5_face_object_ids.retain(|object_id| !withheld.contains(object_id));
+                    model = Some(subset);
                 }
-            } else {
-                false
+            }
+            drop(graph);
+            withheld_consolidated_faces.sort_unstable();
+            match model {
+                Some((model_ir, model_annotations)) => {
+                    topology_ir = model_ir;
+                    topology_annotations = model_annotations;
+                    true
+                }
+                None => false,
             }
         } else {
             false
@@ -1076,6 +1109,26 @@ pub(super) fn try_decode_freeform_surfaces(
             coverage.record(
                 crate::coverage::TYPED_UNRESOLVED_OBJECT_STREAM_FACE_COUNT,
                 unresolved,
+            );
+        }
+        if let Some(counts) = consolidated_closure_counts {
+            for (key, count) in [
+                crate::coverage::CONSOLIDATED_TREE_UNRESOLVED_FACE_COUNT,
+                crate::coverage::CONSOLIDATED_TREE_SHARED_LOOP_FACE_COUNT,
+                crate::coverage::CONSOLIDATED_TREE_OFF_SURFACE_PCURVE_FACE_COUNT,
+                crate::coverage::CONSOLIDATED_TREE_UNBOUND_EDGE_FACE_COUNT,
+                crate::coverage::CONSOLIDATED_TREE_OPEN_CHAIN_FACE_COUNT,
+            ]
+            .into_iter()
+            .zip(counts)
+            {
+                coverage.record(key, count);
+            }
+        }
+        if let Some(count) = untransferable_consolidated_faces {
+            coverage.record(
+                crate::coverage::CONSOLIDATED_TREE_UNTRANSFERABLE_FACE_COUNT,
+                count,
             );
         }
         if let Some(counts) = consolidated_tree_counts {
@@ -2553,6 +2606,110 @@ impl ConsolidatedCarrierChart<'_> {
             ],
         }
     }
+}
+
+/// A transferred B5 topology model and its annotations.
+type B5Model = (
+    CadIr,
+    AnnotationBuilder<cadmpeg_ir::annotations::TransactionStorage>,
+);
+
+/// Transfer `graph` into a fresh model and admit it; `None` when the transfer
+/// or the admission refuses the model.
+fn transfer_b5_model(
+    ctx: &cadmpeg_core::decode::DecodeContext<'_>,
+    graph: &crate::families::b5::graph::B5Graph,
+    (payload_id, unknowns): (&UnknownId, &[cadmpeg_ir::unknown::UnknownRecord]),
+    base: &AnnotationBuilder<cadmpeg_ir::annotations::TransactionStorage>,
+    refusal: &mut crate::nurbs::LaneRefusals,
+    admission: &mut FamilyEntityAdmission<'_, '_>,
+) -> Result<Option<B5Model>, cadmpeg_core::CodecError> {
+    let mut ir = CadIr::empty();
+    let mut annotations = base.copy_transaction();
+    if !crate::families::b5::transfer::transfer(
+        &mut ir,
+        &mut annotations,
+        graph,
+        payload_id,
+        refusal,
+        admission,
+    )? {
+        return Ok(None);
+    }
+    Ok(neutral_model_is_admissible(ctx, &mut ir, unknowns)?.then_some((ir, annotations)))
+}
+
+/// Most restated faces that are transferred one at a time.
+// resource-cap: MAX_RESTATED_FACE_PROBES = 4
+const MAX_RESTATED_FACE_PROBES: usize = 4_096;
+
+/// Transfer the closed faces of a restated graph that transfer one at a time.
+///
+/// Each closed face is transferred alone. The faces that pass are then
+/// transferred together; while that model is refused, the later half of
+/// them is withheld. The result names every closed face it withholds.
+fn transfer_restated_face_subset(
+    ctx: &cadmpeg_core::decode::DecodeContext<'_>,
+    graph: &crate::families::b5::graph::B5Graph,
+    model_inputs: (&UnknownId, &[cadmpeg_ir::unknown::UnknownRecord]),
+    base: &AnnotationBuilder<cadmpeg_ir::annotations::TransactionStorage>,
+    refusal: &mut crate::nurbs::LaneRefusals,
+    admission: &mut FamilyEntityAdmission<'_, '_>,
+) -> Result<Option<(B5Model, Vec<u32>)>, cadmpeg_core::CodecError> {
+    let closed = graph.closed_faces();
+    let mut accepted = Vec::new();
+    let mut rejected = Vec::new();
+    for face in graph
+        .faces
+        .iter()
+        .filter(|face| closed.contains(&face.object_id))
+        .take(MAX_RESTATED_FACE_PROBES)
+    {
+        let single = graph.face_subset(&HashSet::from([face.object_id]));
+        let mut probe_refusal = crate::nurbs::LaneRefusals::new();
+        let mut probe_admission = FamilyEntityAdmission::new(ctx);
+        if transfer_b5_model(
+            ctx,
+            &single,
+            model_inputs,
+            base,
+            &mut probe_refusal,
+            &mut probe_admission,
+        )?
+        .is_some()
+        {
+            accepted.push(face.object_id);
+        } else {
+            rejected.push(face.object_id);
+        }
+    }
+    let mut kept = accepted.len();
+    while kept != 0 {
+        let subset = graph.face_subset(&accepted[..kept].iter().copied().collect());
+        let mut probe_refusal = crate::nurbs::LaneRefusals::new();
+        let mut probe_admission = FamilyEntityAdmission::new(ctx);
+        if transfer_b5_model(
+            ctx,
+            &subset,
+            model_inputs,
+            base,
+            &mut probe_refusal,
+            &mut probe_admission,
+        )?
+        .is_some()
+        {
+            let Some(model) =
+                transfer_b5_model(ctx, &subset, model_inputs, base, refusal, admission)?
+            else {
+                return Ok(None);
+            };
+            rejected.extend_from_slice(&accepted[kept..]);
+            rejected.sort_unstable();
+            return Ok(Some((model, rejected)));
+        }
+        kept /= 2;
+    }
+    Ok(None)
 }
 
 fn consolidated_jet_pcurve(

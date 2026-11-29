@@ -53,9 +53,11 @@ fn schema_configuration_row_chain_coverage(native: &CatiaNative) -> (usize, usiz
 ///
 /// Otherwise each route in [`crate::families::ROUTES`] whose applicability
 /// predicate accepts the scanned variant is tried in table order; the first to
-/// return a model with a B-rep face wins, a `None` falls through to the next
-/// applicable route, and exhausting the table yields the first faceless model
-/// or else the metadata-only fallback.
+/// return a model with B-rep faces and no unresolved carrier wins, a `None`
+/// falls through to the next applicable route, and a model without faces or
+/// with unresolved carriers is replaced only by a later model with more faces.
+/// Exhausting the table yields the best such model or else the metadata-only
+/// fallback.
 pub(crate) fn decode(ctx: &DecodeContext<'_>, root: View<'_>) -> Result<Decoded, CodecError> {
     // The sink outlives every route exit: a route that answers `None` after a
     // refusal has already stated the refusal here, and `finish_decode` drains
@@ -100,53 +102,70 @@ fn decode_over_routes(
         .filter(|route| (route.applicable)(scan.variant))
         .collect::<Vec<_>>();
     let mut fell_through = Vec::new();
-    let mut faceless = None;
+    // The best model so far that a later applicable route may replace, with
+    // its route's name, standard-face flag, and face count.
+    let mut provisional: Option<(families::FamilyOutput, &str, bool, usize)> = None;
     for (index, route) in applicable.iter().enumerate() {
-        let stated = refusal.note_count();
-        let output = (route.decode)(ctx, &scan, refusal)?;
         let next = applicable
             .get(index + 1)
             .map_or("the metadata fallback", |next| next.name);
-        if let Some(out) = output {
-            if out.ir.geometry.faces.is_empty() && index + 1 < applicable.len() {
-                if faceless.is_none() {
-                    faceless = Some((out, route.standard_face_population));
-                    fell_through.push(CatiaLossCode::SourceRouteFellThrough.note(format!(
-                        "{} transferred no B-rep face, so the decode tried {next}",
-                        route.name
-                    )));
-                }
+        // A route that runs against a provisional model states its refusals
+        // only when its model replaces that model.
+        let mut candidate_refusal = crate::nurbs::LaneRefusals::new();
+        let sink = if provisional.is_some() {
+            &mut candidate_refusal
+        } else {
+            &mut *refusal
+        };
+        let stated = sink.note_count();
+        let output = (route.decode)(ctx, &scan, sink)?;
+        let refused = sink.note_count() - stated;
+        let Some(out) = output else {
+            if refused > 0 && provisional.is_none() {
+                fell_through.push(CatiaLossCode::SourceRouteFellThrough.note(format!(
+                    "{} refused {refused} CATIA record(s) and then transferred no model; \
+             the decode continued to {next}",
+                    route.name
+                )));
+            }
+            continue;
+        };
+        let faces = out.ir.geometry.faces.len();
+        if let Some((_, replaced, _, replaced_faces)) = &provisional {
+            if faces <= *replaced_faces {
                 continue;
             }
-            return finish_decode(
-                ctx,
-                crate::decode::FinishDecodeInputs {
-                    scan: &scan,
-                    matched: &matched,
-                    ir: out.ir,
-                    report: out.report,
-                    annotations: out.annotations,
-                    unknowns: out.unknowns,
-                    given_up: out.given_up,
-                    untyped: BTreeSet::new(),
-                    admitted_model_entities: out.admitted_model_entities,
-                    standard_face_population: route.standard_face_population,
-                    fell_through: &fell_through,
-                    refusal,
-                },
-            );
-        }
-        let refused = refusal.note_count() - stated;
-        if refused > 0 {
             fell_through.push(CatiaLossCode::SourceRouteFellThrough.note(format!(
-                "{} refused {refused} CATIA record(s) and then transferred no model; \
-             the decode continued to {next}",
+                "{replaced} transferred {replaced_faces} B-rep face(s) without resolving every \
+                 carrier; {} transferred {faces} B-rep face(s) and replaces its model",
                 route.name
             )));
+            refusal.absorb(candidate_refusal);
         }
+        if index + 1 < applicable.len() && (faces == 0 || leaves_carriers_unresolved(&out)) {
+            provisional = Some((out, route.name, route.standard_face_population, faces));
+            continue;
+        }
+        return finish_decode(
+            ctx,
+            crate::decode::FinishDecodeInputs {
+                scan: &scan,
+                matched: &matched,
+                ir: out.ir,
+                report: out.report,
+                annotations: out.annotations,
+                unknowns: out.unknowns,
+                given_up: out.given_up,
+                untyped: BTreeSet::new(),
+                admitted_model_entities: out.admitted_model_entities,
+                standard_face_population: route.standard_face_population,
+                fell_through: &fell_through,
+                refusal,
+            },
+        );
     }
 
-    if let Some((out, standard_face_population)) = faceless {
+    if let Some((out, _, standard_face_population, _)) = provisional {
         return finish_decode(
             ctx,
             crate::decode::FinishDecodeInputs {
@@ -188,6 +207,18 @@ fn decode_over_routes(
             refusal,
         },
     )
+}
+
+/// The model keeps a carrier that the route did not resolve.
+fn leaves_carriers_unresolved(out: &families::FamilyOutput) -> bool {
+    let unresolved = [
+        CatiaLossCode::GeometryUnresolvedCarriers.kind(),
+        CatiaLossCode::GeometryFaceLocalFreeformNotTransferred.kind(),
+    ];
+    out.report
+        .losses
+        .iter()
+        .any(|note| unresolved.contains(&note.code))
 }
 
 #[derive(Default)]

@@ -419,3 +419,73 @@ fn unresolved_outer_stream_identity_withholds_every_modeling_graph() {
         loss.code == crate::loss::CatiaLossCode::HistoryModelingScopeUnresolved.kind()
     }));
 }
+
+/// A faceless model stays provisional while a later route applies. A later
+/// route that transfers no more faces does not replace it, and the router
+/// states neither that route's refusals nor a fall-through.
+#[test]
+fn a_later_route_without_more_faces_leaves_the_first_model_unstated() {
+    fn empty_output() -> crate::families::FamilyOutput {
+        crate::families::FamilyOutput {
+            ir: cadmpeg_ir::CadIr::empty(),
+            report: cadmpeg_ir::codec::DecodeBody::new(
+                cadmpeg_ir::report::decode::DecodeTransfer::ContainerOnly {},
+            ),
+            annotations: cadmpeg_ir::Annotations::default(),
+            unknowns: Vec::new(),
+            given_up: Vec::new(),
+            admitted_model_entities: 0,
+        }
+    }
+    const ROUTES: &[crate::families::Route] = &[
+        crate::families::Route {
+            name: "the first route",
+            applicable: |_| true,
+            decode: |_ctx, _scan, _refusal| Ok(Some(empty_output())),
+            standard_face_population: false,
+        },
+        crate::families::Route {
+            name: "the second route",
+            applicable: |_| true,
+            decode: |_ctx, _scan, refusal| {
+                let lanes = cadmpeg_ir::geometry::pcurve::PcurveNurbs::from_lanes(
+                    1,
+                    vec![0.0, 0.0, 1.0, 1.0],
+                    vec![
+                        cadmpeg_ir::math::Point2::new(0.0, 0.0),
+                        cadmpeg_ir::math::Point2::new(1.0, 0.0),
+                    ],
+                    Some(vec![1.0]),
+                    false,
+                );
+                // discarded-value: the route states the refusal and transfers its model anyway.
+                let _ =
+                    crate::nurbs::note_refusal(lanes, refusal, "e5 NURBS pcurve record at byte 96");
+                Ok(Some(empty_output()))
+            },
+            standard_face_population: false,
+        },
+    ];
+
+    let bytes = standard_catpart();
+    let arena = cadmpeg_core::decode::DecodeArena::new();
+    let policy = cadmpeg_core::decode::DecodePolicy::default();
+    let (ctx, root) = cadmpeg_core::decode::DecodeContext::from_root_bytes(&bytes, &arena, &policy)
+        .expect("a context over the synthetic container");
+    let mut refusal = crate::nurbs::LaneRefusals::new();
+    let decoded = super::decode_over_routes(&ctx, root, ROUTES, &mut refusal)
+        .expect("the first route finishes the decode");
+
+    let messages: Vec<&str> = decoded
+        .body
+        .losses
+        .iter()
+        .map(|note| note.message.as_str())
+        .collect();
+    assert!(
+        messages
+            .iter()
+            .all(|message| !message.contains("byte 96") && !message.contains("second route")),
+        "no statement of the second route: {messages:?}"
+    );
+}

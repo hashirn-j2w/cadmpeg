@@ -540,6 +540,18 @@ pub(crate) const CONSOLIDATED_TREE_UNSUPPORTED_PCURVE_COUNT: CoverageKey =
     CoverageKey::new("consolidated_tree_unsupported_pcurve_count");
 pub(crate) const CONSOLIDATED_TREE_UNSUPPORTED_TOPOLOGY_COUNT: CoverageKey =
     CoverageKey::new("consolidated_tree_unsupported_topology_count");
+pub(crate) const CONSOLIDATED_TREE_UNRESOLVED_FACE_COUNT: CoverageKey =
+    CoverageKey::new("consolidated_tree_unresolved_face_count");
+pub(crate) const CONSOLIDATED_TREE_SHARED_LOOP_FACE_COUNT: CoverageKey =
+    CoverageKey::new("consolidated_tree_shared_loop_face_count");
+pub(crate) const CONSOLIDATED_TREE_OFF_SURFACE_PCURVE_FACE_COUNT: CoverageKey =
+    CoverageKey::new("consolidated_tree_off_surface_pcurve_face_count");
+pub(crate) const CONSOLIDATED_TREE_UNBOUND_EDGE_FACE_COUNT: CoverageKey =
+    CoverageKey::new("consolidated_tree_unbound_edge_face_count");
+pub(crate) const CONSOLIDATED_TREE_OPEN_CHAIN_FACE_COUNT: CoverageKey =
+    CoverageKey::new("consolidated_tree_open_chain_face_count");
+pub(crate) const CONSOLIDATED_TREE_UNTRANSFERABLE_FACE_COUNT: CoverageKey =
+    CoverageKey::new("consolidated_tree_untransferable_face_count");
 pub(crate) const TYPED_MULTI_SURFACE_OBJECT_STREAM_FACE_COUNT: CoverageKey =
     CoverageKey::new("typed_multi_surface_object_stream_face_count");
 pub(crate) const TYPED_OBJECT_STREAM_LOOP_FRAMING_CONTROLS_05_05_COUNT: CoverageKey =

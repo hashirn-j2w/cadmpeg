@@ -79,8 +79,9 @@ pub(crate) struct Route {
 
 /// Ordered decode routes.
 ///
-/// INVARIANT: slice order is the fallback order. Try each applicable route;
-/// finish on the first `Some`. Only [`Variant::FbbOnly`] matches more than one
+/// INVARIANT: slice order is the fallback order; the router in `decode.rs`
+/// states when a later route replaces a model. Only
+/// [`Variant::StandardNested`] and [`Variant::FbbOnly`] match more than one
 /// route (standard, then freeform). Every other variant matches exactly one.
 pub(crate) const ROUTES: &[Route] = &[
     Route {
@@ -106,7 +107,10 @@ pub(crate) const ROUTES: &[Route] = &[
         applicable: |v| {
             matches!(
                 v,
-                Variant::FloatPackedInnerNoFbb | Variant::FbbOnly | Variant::InnerNoDirectory
+                Variant::FloatPackedInnerNoFbb
+                    | Variant::FbbOnly
+                    | Variant::InnerNoDirectory
+                    | Variant::StandardNested
             )
         },
         decode: freeform::try_decode_freeform_surfaces,
