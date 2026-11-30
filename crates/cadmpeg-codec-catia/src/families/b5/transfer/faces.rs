@@ -745,43 +745,6 @@ mod tests {
     }
 
     #[test]
-    fn native_plane_domain_with_inconsistent_loop_repairs_is_withheld() {
-        let bytes = include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tests/fixtures/float_packed_native_plane_negative.catpart"
-        ));
-        let mut graph = crate::test_support::with_service_context(|ctx| {
-            super::super::super::graph::parse(ctx, bytes, &mut crate::nurbs::LaneRefusals::new())
-        })
-        .expect("service decode")
-        .expect("negative native plane graph");
-        let mut second = graph.faces[0].clone();
-        second.object_id += 1;
-        let mut loop_ = graph.loops[&second.loops[0]].clone();
-        loop_.object_id += 1;
-        second.loops = vec![loop_.object_id];
-        let mut record = graph.face_records[&graph.faces[0].object_id].clone();
-        record.object_id = second.object_id;
-        record.references[1] = loop_.object_id;
-        graph.face_records.insert(record.object_id, record);
-        graph.loops.insert(loop_.object_id, loop_);
-        graph.faces.push(second);
-        let payload = cadmpeg_ir::ids::UnknownId::compose(
-            &cadmpeg_ir::identity_namespace!("catia", "payload", "unknown"),
-            cadmpeg_ir::identity_key!("plane-orientation-test"),
-        );
-        let plan = crate::test_support::with_service_context(|ctx| {
-            super::super::build_plan(
-                ctx,
-                &graph,
-                &payload,
-                &mut crate::nurbs::LaneRefusals::new(),
-            )
-        })
-        .expect("bounded native transfer planning");
-        assert!(plan.is_none());
-    }
-    #[test]
     fn native_carrier_sense_rejects_nonpositive_cylinder_chart_scale() {
         use crate::test_support::test_b5::{finite, positive_length};
         use cadmpeg_ir::topology::Sense;

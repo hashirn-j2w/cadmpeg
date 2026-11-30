@@ -457,7 +457,7 @@ impl LaneRefusals {
         self.notes.push(
             crate::loss::CatiaLossCode::TopologyB5FacesWithheld.note(format!(
                 "The B5 topology plan is withheld: {} b5 03 5f face record(s) have no admitted \
-                 carrier sense or a flipped loop, by object id: {}. The graph stays native.",
+                 carrier sense or loops of mixed orientation, by object id: {}. The graph stays native.",
                 face_object_ids.len(),
                 crate::loss::identity_statement(face_object_ids)
             )),

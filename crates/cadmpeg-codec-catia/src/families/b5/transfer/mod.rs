@@ -612,12 +612,20 @@ fn build_plan(
                         | B5Surface::Revolution { .. }
                 )
             ) {
-                let unflipped = face
+                // A face keeps its region when its loops and its sense
+                // reverse together.
+                let mut flips = face
                     .loops
                     .iter()
-                    .all(|id| loop_orientation.get(id).is_some_and(|loop_| !loop_.flipped));
-                match faces::native_carrier_face_sense(graph, face) {
-                    Some(sense) if unflipped => face_senses[index] = sense,
+                    .map(|id| loop_orientation.get(id).map(|loop_| loop_.flipped));
+                let flipped = flips
+                    .next()
+                    .flatten()
+                    .filter(|first| flips.all(|flip| flip == Some(*first)));
+                match (faces::native_carrier_face_sense(graph, face), flipped) {
+                    (Some(sense), Some(false)) => face_senses[index] = sense,
+                    (Some(Sense::Forward), Some(true)) => face_senses[index] = Sense::Reversed,
+                    (Some(Sense::Reversed), Some(true)) => face_senses[index] = Sense::Forward,
                     _ => withheld_faces.push(face.object_id),
                 }
             }

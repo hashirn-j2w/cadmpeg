@@ -94,6 +94,44 @@ fn b5_unsupported_face_carrier_reports_the_withheld_face() {
 }
 
 #[test]
+fn b5_face_with_reversed_loops_takes_the_reversed_sense() {
+    let bytes = crate::test_support::test_b5::b5_closed_triangle_stream();
+    let mut graph = crate::test_support::with_service_context(|ctx| {
+        crate::families::b5::graph::parse(ctx, &bytes, &mut crate::nurbs::LaneRefusals::new())
+    })
+    .expect("parse the graph")
+    .expect("closed B5 triangle graph");
+    // A second face that walks the three edges in the same direction.
+    let mut face = graph.faces[0].clone();
+    let (&loop_id, loop_) = graph.loops.iter().next().expect("one loop");
+    let mut twin = loop_.clone();
+    twin.object_id = loop_id + 1;
+    face.object_id += 1;
+    face.loops = vec![twin.object_id];
+    graph.loops.insert(twin.object_id, twin);
+    graph.faces.push(face);
+    let payload = cadmpeg_ir::ids::UnknownId::mint("catia:payload:unknown#test".to_string())
+        .expect("identity grammar");
+    let plan = crate::test_support::with_service_context(|ctx| {
+        super::build_plan(
+            ctx,
+            &graph,
+            &payload,
+            &mut crate::nurbs::LaneRefusals::new(),
+        )
+    })
+    .expect("build plan")
+    .expect("both faces keep a sense");
+    let flipped = graph
+        .faces
+        .iter()
+        .map(|face| plan.loop_orientation[&face.loops[0]].flipped)
+        .collect::<Vec<_>>();
+    assert_ne!(flipped[0], flipped[1]);
+    assert_ne!(plan.face_senses[0], plan.face_senses[1]);
+}
+
+#[test]
 fn b5_closed_triangle_emits_its_vertex_points() {
     let bytes = crate::test_support::test_b5::b5_closed_triangle_stream();
     let graph = crate::test_support::with_service_context(|ctx| {
