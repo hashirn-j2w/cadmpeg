@@ -247,6 +247,83 @@ fn b5_triangle_edges_emit_without_exact_support_plans() {
 }
 
 #[test]
+fn b5_support_defined_edges_without_a_solved_curve_are_their_construction() {
+    let bytes = crate::test_support::test_b5::b5_closed_triangle_stream();
+    let graph = crate::test_support::with_service_context(|ctx| {
+        crate::families::b5::graph::parse(ctx, &bytes, &mut crate::nurbs::LaneRefusals::new())
+    })
+    .expect("parse the graph")
+    .expect("closed B5 triangle graph");
+    let payload = cadmpeg_ir::ids::UnknownId::mint("catia:payload:unknown#test".to_string())
+        .expect("identity grammar");
+    let mut plan = crate::test_support::with_service_context(|ctx| {
+        super::build_plan(
+            ctx,
+            &graph,
+            &payload,
+            &mut crate::nurbs::LaneRefusals::new(),
+        )
+    })
+    .expect("build plan")
+    .expect("complete B5 plan");
+    plan.edge_curve_plan.clear();
+    plan.edge_helix_plan.clear();
+    let surfaces = plan
+        .edge_support_plan
+        .values()
+        .flatten()
+        .map(|(surface, _, _)| {
+            (
+                *surface,
+                cadmpeg_ir::ids::SurfaceId::mint(format!("catia:test:surface#{surface}"))
+                    .expect("identity grammar"),
+            )
+        })
+        .collect();
+    let mut ir = cadmpeg_ir::CadIr::empty();
+    crate::test_support::with_service_context(|ctx| {
+        let mut admission = crate::families::FamilyEntityAdmission::new(ctx);
+        super::edges::emit_edges(
+            &mut ir,
+            &mut cadmpeg_ir::AnnotationBuilder::new(),
+            &graph,
+            &payload,
+            &mut plan,
+            &surfaces,
+            &mut admission,
+        )
+    })
+    .expect("emit edges");
+
+    assert!(!ir.geometry.procedural_curves.is_empty());
+    for procedural in &ir.geometry.procedural_curves {
+        let curve = ir
+            .geometry
+            .curves
+            .iter()
+            .find(|curve| curve.geometry.procedural_construction() == Some(&procedural.id))
+            .expect("the construction owns a curve");
+        assert!(curve.geometry.solved().is_none());
+        let edge = ir
+            .geometry
+            .edges
+            .iter()
+            .find(|edge| edge.curve() == Some(&curve.id))
+            .expect("the curve carries an edge");
+        let cadmpeg_ir::geometry::procedural_curves::ProceduralCurveDefinition::SurfaceCurve {
+            family,
+        } = procedural.definition()
+        else {
+            panic!("a one-surface support defines a surface curve");
+        };
+        assert_eq!(
+            edge.param_range().map(cadmpeg_ir::units::FiniteVector::get),
+            Some(family.context().parameter_range().endpoints())
+        );
+    }
+}
+
+#[test]
 fn b5_closed_triangle_transfers_into_an_empty_model() {
     let bytes = crate::test_support::test_b5::b5_closed_triangle_stream();
     let graph = crate::test_support::with_service_context(|ctx| {

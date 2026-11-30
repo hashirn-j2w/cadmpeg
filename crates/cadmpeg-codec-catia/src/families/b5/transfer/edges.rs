@@ -546,6 +546,13 @@ pub(super) fn emit_edges(
         } else {
             None
         };
+        // An edge whose curve is only the lift of its supports runs over the
+        // interval its support definition states.
+        let edge_range = edge_range.or_else(|| {
+            let supports = plan.edge_support_plan.get(&edge_id)?;
+            procedural.as_ref()?;
+            Some(support_parameter_range(supports.first()?, supports))
+        });
         if let Some((namespace, tag, definition)) = procedural {
             let procedural_id =
                 crate::resource::compose_index_id(&namespace, index, ProceduralCurveId::mint)?;
@@ -564,6 +571,19 @@ pub(super) fn emit_edges(
                         tolerance,
                     ))
                     .map_err(cadmpeg_core::CodecError::malformed)?;
+            }
+            // A curve with no solved form is its construction alone; an
+            // unknown solved form would stand as a cache in front of it.
+            if let Some(curve) = ir.geometry.curves.last_mut() {
+                if matches!(
+                    curve.geometry,
+                    CurveGeometry::Solved(SolvedCurveGeometry::Unknown { .. })
+                ) {
+                    curve.geometry = CurveGeometry::Procedural {
+                        construction: procedural_id.clone(),
+                        cache: None,
+                    };
+                }
             }
             let procedural = ProceduralCurve::new(procedural_id, definition);
 
