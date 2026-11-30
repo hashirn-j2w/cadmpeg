@@ -612,16 +612,19 @@ fn build_plan(
                         | B5Surface::Revolution { .. }
                 )
             ) {
-                // A face keeps its region when its loops and its sense
-                // reverse together.
-                let mut flips = face
+                // A face keeps its region when its exterior loop and its
+                // sense reverse together.
+                let flipped = face
                     .loops
                     .iter()
-                    .map(|id| loop_orientation.get(id).map(|loop_| loop_.flipped));
-                let flipped = flips
-                    .next()
-                    .flatten()
-                    .filter(|first| flips.all(|flip| flip == Some(*first)));
+                    .filter(|id| {
+                        graph.loops.get(id).is_some_and(|loop_| {
+                            loop_.metadata.framing_controls[1]
+                                == super::graph::controls::B5FramingControl::Control05
+                        })
+                    })
+                    .find_map(|id| loop_orientation.get(id))
+                    .map(|loop_| loop_.flipped);
                 match (faces::native_carrier_face_sense(graph, face), flipped) {
                     (Some(sense), Some(false)) => face_senses[index] = sense,
                     (Some(Sense::Forward), Some(true)) => face_senses[index] = Sense::Reversed,

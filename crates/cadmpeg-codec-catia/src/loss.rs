@@ -150,7 +150,7 @@ pub(crate) enum CatiaLossCode {
     TopologyTwoEdgeBindingInferred,
     /// A bounded sheet search skipped later candidates.
     TopologySheetPatchSearchBounded,
-    /// A B5 face's carrier sense or loop orientation withheld the topology plan.
+    /// A B5 face's carrier sense withheld the topology plan.
     TopologyB5FacesWithheld,
     /// B5 topology runs were read without the isolated geometry they reference.
     TopologyB5PopulationBounded,
